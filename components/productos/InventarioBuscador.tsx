@@ -1,7 +1,7 @@
 "use client";
 
 import {FiltrosInventario,emptyInventoryRanges,matchesInventoryRanges} from "./FiltrosInventario";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Barcode, Package, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
@@ -44,6 +44,7 @@ export function InventarioBuscador({
   const [ranges,setRanges]=useState(emptyInventoryRanges);
   const [query, setQuery] = useState("");
   const [modoBarras, setModoBarras] = useState(false);
+  const searchRef=useRef<HTMLInputElement>(null);
 
   const filtradas = useMemo(() => {
     const q = normalizar(query);
@@ -62,7 +63,7 @@ export function InventarioBuscador({
   }, [filas, query, modoBarras,ranges]);
 
   return (
-    <div className="space-y-3"><FiltrosInventario value={ranges} onChange={setRanges}/>
+    <div className="space-y-3">
       <div className="flex items-center gap-2">
         <div className="relative flex-1">
           <Search
@@ -70,6 +71,7 @@ export function InventarioBuscador({
             className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[color:var(--color-text-muted)]"
           />
           <input
+            ref={searchRef}
             type="text"
             inputMode={modoBarras ? "numeric" : "text"}
             value={query}
@@ -95,7 +97,7 @@ export function InventarioBuscador({
         </div>
         <button
           type="button"
-          onClick={() => setModoBarras((v) => !v)}
+          onClick={() => {setModoBarras((v) => !v);searchRef.current?.focus();}}
           aria-pressed={modoBarras}
           title="Buscar por código de barras"
           className={cn(
@@ -106,6 +108,7 @@ export function InventarioBuscador({
           <Barcode size={16} />
           <span className="hidden sm:inline">Código</span>
         </button>
+        <FiltrosInventario value={ranges} onChange={setRanges}/>
       </div>
 
       <div className="arca-card overflow-hidden">
