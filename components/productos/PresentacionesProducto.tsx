@@ -9,6 +9,7 @@ import {
 import type { ReactNode } from "react";
 type ChangeValue = (event: { target: { value: string } }) => void;
 type InputControl = (props: {
+  id?: string;
   label: string;
   value: string | number;
   onChange: ChangeValue;
@@ -19,6 +20,7 @@ type InputControl = (props: {
   inputMode?: "decimal";
 }) => ReactNode;
 type SelectControl = (props: {
+  id?: string;
   label: string;
   value: string;
   onChange: ChangeValue;
@@ -95,12 +97,14 @@ export function PresentacionesProducto({
               >
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Input
+                    id={`presentation-${row.id}-name`}
                     label="Nombre de presentación"
                     value={row.nombre}
                     placeholder="Saco de 50 kg"
                     onChange={(e) => patch(row.id, { nombre: e.target.value })}
                   />
                   <Input
+                    id={`presentation-${row.id}-content`}
                     label="Contenido por presentación"
                     inputMode="decimal"
                     value={row.equivalencia}
@@ -110,6 +114,7 @@ export function PresentacionesProducto({
                     }
                   />
                   <Select
+                    id={`presentation-${row.id}-unit`}
                     label="Unidad del contenido"
                     value={row.referenciaCodigo}
                     options={PRODUCT_UNITS.filter(
@@ -126,6 +131,7 @@ export function PresentacionesProducto({
                     }
                   />
                   <Input
+                    id={`presentation-${row.id}-price`}
                     label="Precio por presentación"
                     type="number"
                     min="0"
@@ -136,6 +142,7 @@ export function PresentacionesProducto({
                     }
                   />
                   <Input
+                    id={`presentation-${row.id}-barcode`}
                     label="Código de barras opcional"
                     value={row.codigoBarras ?? ""}
                     onChange={(e) =>
