@@ -16,6 +16,72 @@ export async function checkProductUnits({
   device1,
   device2,
 }) {
+  assert.equal(
+    new URL(process.env.ARCA_TEST_DATABASE_URL).hostname,
+    "127.0.0.1",
+  );
+  // Reproduce a deployment before 0033, exclusively in the disposable fixture.
+  await db.execute(sql`alter table venta_detalle drop column unidad_snapshot`);
+  await db.execute(sql`alter table compra_detalle drop column unidad_snapshot`);
+  const { inAuthenticatedUserContext: withUser } =
+    await import("../lib/authenticated-user-context.ts");
+  const { procesarVenta } = await import("../lib/actions/ventas.ts");
+  const { procesarCompra } = await import("../lib/actions/compras.ts");
+  const legacySale = await withUser(user, () =>
+    procesarVenta(
+      {
+        sucursalId: branch,
+        almacenId: warehouse,
+        esCredito: false,
+        items: [
+          {
+            productoId: product,
+            cantidad: 1,
+            precioUnitario: 10,
+            costoUnitario: 4,
+            descuento: 0,
+            impuesto: 0,
+          },
+        ],
+        pagos: [{ formaPagoId: method, monto: 10 }],
+      },
+      randomUUID(),
+    ),
+  );
+  assert.equal(legacySale.ok, true, JSON.stringify(legacySale));
+  const legacySupplier = op("proveedor", {
+    nombre: "Proveedor anterior a 0033",
+    razonSocial: "Proveedor anterior a 0033",
+  });
+  await applyDesktopOperation(user, device1, [branch], legacySupplier);
+  const legacyPurchase = await withUser(user, () =>
+    procesarCompra(
+      {
+        proveedorId: legacySupplier.entityId,
+        almacenId: warehouse,
+        fecha: day,
+        esCredito: true,
+        diasCredito: 30,
+        items: [
+          { productoId: product, cantidad: 1, costoUnitario: 4, impuesto: 0 },
+        ],
+      },
+      randomUUID(),
+    ),
+  );
+  assert.equal(legacyPurchase.ok, true, JSON.stringify(legacyPurchase));
+  console.log(
+    JSON.stringify({
+      webSaleBeforeUnitsMigration: "passed",
+      webPurchaseBeforeUnitsMigration: "passed",
+    }),
+  );
+  await db.execute(
+    sql`alter table venta_detalle add column unidad_snapshot jsonb`,
+  );
+  await db.execute(
+    sql`alter table compra_detalle add column unidad_snapshot jsonb`,
+  );
   const migration = await fs.readFile(
     new URL("../lib/db/migrations/0033_product_units.sql", import.meta.url),
     "utf8",

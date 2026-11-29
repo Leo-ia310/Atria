@@ -1,4 +1,5 @@
 "use server";
+import {insertCompatibleDetails} from '@/lib/db/compatible-details';
 
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
@@ -1452,7 +1453,7 @@ export async function cobrarOrdenRestaurante(formData: FormData): Promise<Result
       })
       .returning({ id: ventas.id, numero: ventas.numero });
 
-    await tx.insert(ventaDetalle).values(
+    await insertCompatibleDetails(tx,ventaDetalle,
       items.map((item) => {
         const cantidad = parseFloat(item.cantidad);
         const precioUnitario = parseFloat(item.precioUnitario);

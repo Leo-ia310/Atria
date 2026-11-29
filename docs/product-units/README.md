@@ -1,6 +1,6 @@
 # Unidades y presentaciones · ARCA Web y Desktop
 
-Implementación local en `codex/product-units`. No publica versiones, no ejecuta migraciones en producción y no cambia documentos históricos.
+Implementación de unidades y presentaciones para Web y Desktop. Publicar el código no ejecuta migraciones, no genera instaladores y no cambia documentos históricos.
 
 ## Uso
 
@@ -43,6 +43,8 @@ Las revisiones comerciales llevan `unitProtocol`. La migración agrega controles
 5. Sincronizar catálogos y verificar una venta y una compra de prueba antes de habilitar el puesto.
 
 Estas instrucciones no autorizan ejecutar migraciones ni despliegues. La recuperación conserva la base cifrada, su material de recuperación y la cola; no se recomienda deshacer columnas ni ejecutar un binario anterior sobre una base nueva como mecanismo de recuperación.
+
+Las ventas y compras sin presentaciones siguen funcionando antes de `0033`: sus inserciones omiten las columnas opcionales no utilizadas. La configuración y las operaciones con presentaciones permanecen deshabilitadas hasta completar la migración. Esta compatibilidad se prueba contra una base temporal sin `unidad_snapshot`.
 
 ## Verificación reproducible
 

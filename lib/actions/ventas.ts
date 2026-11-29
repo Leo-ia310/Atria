@@ -1,5 +1,6 @@
 "use server";
 import {safeErrorMessage} from "@/lib/database-error";
+import {insertCompatibleDetails} from '@/lib/db/compatible-details';
 import { resolveProductUnitLines, ProductUnitError } from "../product-unit-service";
 import { inventoryQuantity } from "../product-units";
 
@@ -314,7 +315,7 @@ async function procesarVentaBusiness(
         })
         .returning({ id: ventas.id, numero: ventas.numero });
 
-      await tx.insert(ventaDetalle).values(
+      await insertCompatibleDetails(tx,ventaDetalle,
         data.items.map((it) => ({
           ventaId: venta.id,
           productoId: it.productoId,

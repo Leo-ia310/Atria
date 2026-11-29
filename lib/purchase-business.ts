@@ -1,4 +1,5 @@
 import {safeErrorMessage} from "@/lib/database-error";
+import {insertCompatibleDetails} from './db/compatible-details';
 import {resolveProductUnitLines,ProductUnitError} from "./product-unit-service";
 import {inventoryQuantity} from "./product-units";
 import { normalizeSupplierDocument } from "./supplier-document-identity";
@@ -160,7 +161,7 @@ export async function procesarCompraBusiness(
         })
         .returning({ id: compras.id });
 
-      await tx.insert(compraDetalle).values(
+      await insertCompatibleDetails(tx,compraDetalle,
         data.items.map((it, index) => ({
           compraId: compra.id,
           productoId: it.productoId,
