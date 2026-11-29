@@ -31,6 +31,7 @@ type Props = {
   output?: (pdf: CommercialPdf, name: string, print: boolean) => Promise<void>;
 };
 const editable = (s: CommercialDocument["snapshot"]): CommercialDraft => ({
+  unitProtocol:s.unitProtocol,
   sucursalId: s.sucursalId,
   clienteId: s.clienteId,
   fecha: s.fecha,
@@ -40,7 +41,8 @@ const editable = (s: CommercialDocument["snapshot"]): CommercialDraft => ({
   condicionesComerciales: s.condicionesComerciales,
   observaciones: s.observaciones,
   items: s.items.map(
-    ({ productoId, cantidad, precioUnitario, descuento, tasa }) => ({
+    ({ productoId, cantidad, precioUnitario, descuento, tasa,presentacionId,presentacionVersion,unidadSnapshot }) => ({
+      presentacionId,presentacionVersion,unidadSnapshot,
       productoId,
       cantidad,
       precioUnitario,
@@ -593,14 +595,14 @@ export function CommercialWorkspace({
             value=""
             style={style}
             onChange={(e) => {
-              const p = options?.products.find((p) => p.id === e.target.value);
+              const p = options?.products.find((p) => `${p.id}:${p.presentacionId??"base"}` === e.target.value);
               if (p)
                 setDraft({
-                  ...draft,
+                  ...draft,unitProtocol:p.presentacionId?1:draft.unitProtocol,
                   items: [
                     ...draft.items,
                     {
-                      productoId: p.id,
+                      productoId: p.id,presentacionId:p.presentacionId,presentacionVersion:p.presentacionVersion,
                       cantidad: 1,
                       precioUnitario: Number(p.precio),
                       descuento: 0,
@@ -612,7 +614,7 @@ export function CommercialWorkspace({
           >
             <option value="">Agregar producto / servicio</option>
             {options?.products.map((p) => (
-              <option key={p.id} value={p.id}>
+              <option key={`${p.id}:${p.presentacionId??"base"}`} value={`${p.id}:${p.presentacionId??"base"}`}>
                 {p.nombre}
               </option>
             ))}
@@ -623,7 +625,7 @@ export function CommercialWorkspace({
               className="arca-commercial-line"
             >
               <span>
-                {options?.products.find((p) => p.id === line.productoId)
+                {options?.products.find((p) => p.id === line.productoId&&p.presentacionId===line.presentacionId)
                   ?.nombre || line.productoId}
               </span>
               {(

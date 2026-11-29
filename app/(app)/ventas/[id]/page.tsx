@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, FileText, BookOpen } from "lucide-react";
-import { and, eq, or } from "drizzle-orm";
+import { and, eq, or,sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   ventas,
@@ -54,11 +54,11 @@ export default async function VentaDetallePage({
     db
       .select({
         id: ventaDetalle.id,
-        cantidad: ventaDetalle.cantidad,
-        precioUnitario: ventaDetalle.precioUnitario,
+        cantidad: sql<string>`coalesce(to_jsonb(${ventaDetalle})->'unidad_snapshot'->>'cantidad',${ventaDetalle.cantidad}::text)`,
+        precioUnitario: sql<string>`coalesce(to_jsonb(${ventaDetalle})->'unidad_snapshot'->>'precioUnitario',${ventaDetalle.precioUnitario}::text)`,
         subtotal: ventaDetalle.subtotal,
         impuesto: ventaDetalle.impuesto,
-        nombre: productos.nombre,
+        nombre: sql<string>`${productos.nombre}||coalesce(' · '||(to_jsonb(${ventaDetalle})->'unidad_snapshot'->>'nombre'),'')`,
         sku: productos.sku,
       })
       .from(ventaDetalle)
@@ -164,7 +164,7 @@ export default async function VentaDetallePage({
                         {it.sku}
                       </div>
                     </td>
-                    <td className="px-2 py-2 text-right">{parseFloat(it.cantidad).toFixed(0)}</td>
+                    <td className="px-2 py-2 text-right">{parseFloat(it.cantidad).toLocaleString("es-NI",{maximumFractionDigits:4})}</td>
                     <td className="px-2 py-2 text-right">
                       {formatearMoneda(parseFloat(it.precioUnitario), pais)}
                     </td>

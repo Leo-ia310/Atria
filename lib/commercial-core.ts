@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { posLineAmounts, posSaleAmounts } from "./pos-money";
+import {productUnitSnapshotSchema} from "./product-units";
 
 export const documentKinds = ["cotizacion", "proforma"] as const;
 export const commercialStates = [
@@ -22,6 +23,7 @@ const day = z
   );
 export const commercialDraftSchema = z
   .object({
+    unitProtocol:z.literal(1).optional(),
     sucursalId: z.guid(),
     clienteId: z.guid().nullable().default(null),
     fecha: day,
@@ -35,6 +37,9 @@ export const commercialDraftSchema = z
         z
           .object({
             productoId: z.guid(),
+            presentacionId:z.guid().optional(),
+            presentacionVersion:z.number().int().nonnegative().optional(),
+            unidadSnapshot:productUnitSnapshotSchema.optional(),
             cantidad: z.coerce.number().finite().positive().max(1e6),
             precioUnitario: z.coerce.number().finite().min(0).max(1e9),
             descuento: z.coerce.number().finite().min(0).max(1e9).default(0),
@@ -204,6 +209,8 @@ export type CommercialResult =
       discarded?: boolean;
       options?: {
         products: Array<{
+          presentacionId?:string;
+          presentacionVersion?:number;
           id: string;
           nombre: string;
           precio: string;

@@ -61,7 +61,12 @@ try {
   const op=(type,payload={},operation="create",entityId=randomUUID())=>({id:randomUUID(),idempotencyKey:randomUUID(),entityType:type,entityId,operation,payload,empresaId,sucursalId:branch,usuarioId:userId,dependsOn:[]});
   const open=op("sesion_caja",{cajaId:cash,fondoInicial:0});
   await applyDesktopOperation(user,device1,[branch],open);
-  if(process.argv.includes("--commercial-only")) {
+  if(process.argv.includes("--units-only")){
+    const {checkProductUnits}=await import('./check-product-units.mjs');
+    await checkProductUnits({db,s,sql,user,branch,warehouse,product,method,day,op,applyDesktopOperation,device1,device2});
+    process.argv.push('--skip-normal-units');
+  }
+  if(process.argv.includes('--skip-normal-units')) {} else if(process.argv.includes("--commercial-only")) {
     const branch2=randomUUID();await db.insert(s.sucursales).values({id:branch2,empresaId,codigo:"OTHER",nombre:"Otra sucursal QA"});
     const {checkCommercial}=await import("./check-commercial.mjs");
     await checkCommercial({db,s,sql,user,branch,branch2,warehouse,product,method,day,op,applyDesktopOperation,device1,device2});

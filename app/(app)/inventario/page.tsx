@@ -37,6 +37,7 @@ type Fila = {
   costo: string;
   existencia: number;
   stockMinimo: string;
+  unidadNombre?:string|null;
   activo: boolean;
 };
 
@@ -200,6 +201,7 @@ export default async function InventarioPage() {
             precio: productos.precioBase,
             costo: productos.costoPromedio,
             stockMinimo: productos.stockMinimo,
+            unidadNombre:sql<string>`(select nombre from unidades_medida where id=${productos.unidadBaseId} and empresa_id=${user.empresaId}::uuid)`,
             activo: productos.activo,
           })
           .from(productos)

@@ -1,6 +1,8 @@
 "use server";
 
 import { businessEntityId } from "@/lib/business-context";
+import {saveProductPresentations,validateProductBase} from "../product-unit-catalog";
+import {safeErrorMessage} from "../database-error";
 
 import { executeWebAttempt } from "@/lib/web-operation-attempt";
 import { executeBusinessAction, revalidateBusinessPath as revalidatePath } from "@/lib/business-action";
@@ -188,6 +190,7 @@ async function crearProductoBusiness(input: unknown): Promise<Resultado> {
         if (duplicado.length > 0) return "dup" as const;
       }
 
+      await validateProductBase(tx,user.empresaId,datos.unidadBaseId);
       const [fila] = await tx
         .insert(productos)
         .values({
@@ -214,6 +217,7 @@ async function crearProductoBusiness(input: unknown): Promise<Resultado> {
           activo: true,
         })
         .returning({ id: productos.id });
+      await saveProductPresentations(tx,user,fila.id,datos.unidadBaseId,datos.presentaciones);
       return fila;
     });
 
@@ -227,7 +231,7 @@ async function crearProductoBusiness(input: unknown): Promise<Resultado> {
     return { ok: true, id: creado.id };
   } catch (err) {
     console.error("[crearProducto]", err);
-    return { ok: false, error: "No pudimos crear el producto." };
+    return { ok: false, error: safeErrorMessage(err,"No pudimos crear el producto.") };
   }
 }
 
@@ -267,6 +271,7 @@ async function actualizarProductoBusiness(
           .limit(1),
       ]);
       if (existente.length === 0) return "no-existe" as const;
+      await validateProductBase(tx,user.empresaId,datos.unidadBaseId,id);
       const skuDuplicado = await tx
         .select({ id: productos.id })
         .from(productos)
@@ -328,6 +333,7 @@ async function actualizarProductoBusiness(
             eq(productoAdvertencias.empresaId, user.empresaId),
           ),
         );
+      await saveProductPresentations(tx,user,id,datos.unidadBaseId,datos.presentaciones);
       return "ok" as const;
     });
 
@@ -343,7 +349,7 @@ async function actualizarProductoBusiness(
     return { ok: true, id };
   } catch (err) {
     console.error("[actualizarProducto]", err);
-    return { ok: false, error: "No pudimos actualizar el producto." };
+    return { ok: false, error: safeErrorMessage(err,"No pudimos actualizar el producto.") };
   }
 }
 

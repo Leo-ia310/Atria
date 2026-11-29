@@ -1,4 +1,5 @@
 import {commercialAdjustmentQuery} from './reportes/commercial-adjustments-server';
+import {productUnitsAvailable} from './product-unit-catalog';
 import { cuentasConSaldoContableQuery } from "./tesoreria/saldos";
 import {recoverDesktopReceipt,type StoredReceipt} from './desktop-receipts';
 import { eq, sql, type SQL } from "drizzle-orm";
@@ -18,10 +19,12 @@ export async function desktopBootstrap(user: SessionUser, sucursalIds: string[],
   const access = await getAccessContext(user);
   if (access.suscripcionBloqueada) throw new Error("La suscripcion no permite descargar datos.");
   const branches = sql`ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(sucursalIds)}::jsonb)::uuid)`;
-  const scopeHash = desktopScopeHash([19,sucursalIds.slice().sort(), user.rolId, access.permisos.slice().sort(), access.esAdminEmpresa, access.plan, access.suscripcionBloqueada]);
+  const scopeHash = desktopScopeHash([20,sucursalIds.slice().sort(), user.rolId, access.permisos.slice().sort(), access.esAdminEmpresa, access.plan, access.suscripcionBloqueada]);
   const cursorScope = { empresaId: user.empresaId, userId: user.id, deviceId: options?.deviceId ?? "", scopeHash };
   const previous = options?.cursor ? readDesktopCursor(options.cursor, cursorScope) : null;
   return dbSuperAdmin(async (tx) => {
+    const unitSchema={ready:await productUnitsAvailable(tx)};
+    const unitDetails=unitSchema.ready?sql`coalesce((select jsonb_agg(to_jsonb(pu)||jsonb_build_object('nombre',coalesce(pu.nombre,um.nombre),'factor_exacto',pu.factor_exacto::text,'factor',pu.factor::text,'equivalencia',pu.equivalencia::text,'precio_venta',pu.precio_venta::text)) from producto_unidades pu join unidades_medida um on um.id=pu.unidad_id and um.empresa_id=p.empresa_id where pu.producto_id=p.id and pu.eliminado_en is null),'[]'::jsonb)`:sql`'[]'::jsonb`;
     const [snapshot] = await tx.execute(sql`select pg_current_snapshot()::text as value`);
     const until = previous?.until ?? String(snapshot.value);
     const receiptRows = options?.pendingKeys?.length ? [...await tx.execute(sql`select * from desktop_operations
@@ -65,7 +68,7 @@ export async function desktopBootstrap(user: SessionUser, sucursalIds: string[],
         p.precio_base, p.costo_promedio, p.stock_minimo, coalesce(i.tasa,0) as impuesto_tasa,
         p.activo, p.actualizado_en, p.eliminado_en,
         not exists(select 1 from restaurante_productos rp where rp.empresa_id=p.empresa_id and rp.producto_id=p.id and rp.tipo='insumo') as inventario_visible,
-        (to_jsonb(p)||jsonb_build_object('categoria_nombre',c.nombre,'marca_nombre',m.nombre,'unidad_nombre',u.nombre,'impuesto_nombre',i.nombre))::text as detalle_json
+        (to_jsonb(p)||jsonb_build_object('categoria_nombre',c.nombre,'marca_nombre',m.nombre,'unidad_nombre',u.nombre,'unidad_codigo',u.codigo,'presentaciones',${unitDetails},'impuesto_nombre',i.nombre))::text as detalle_json
         from productos p left join impuestos i on i.id = p.impuesto_id
         left join categorias c on c.id=p.categoria_id and c.empresa_id=p.empresa_id
         left join marcas m on m.id=p.marca_id and m.empresa_id=p.empresa_id
@@ -85,7 +88,7 @@ export async function desktopBootstrap(user: SessionUser, sucursalIds: string[],
       descuento, impuesto, total, costo_total, usuario_id, 'web:' || id::text as idempotency_key
       from ventas where empresa_id = ${user.empresaId}::uuid and sucursal_id = any(${branches})`) : [];
     const venta_detalle = puedeVentas ? await query("venta_detalle", sql`select d.id, v.empresa_id, d.venta_id,
-      d.producto_id, d.cantidad, d.precio_unitario, d.descuento, d.impuesto, d.costo_unitario, d.subtotal
+      d.producto_id, d.cantidad, d.precio_unitario, d.descuento, d.impuesto, d.costo_unitario, d.subtotal,${unitSchema.ready?sql`d.unidad_snapshot::text`:sql`null::text`} as unidad_snapshot
       from venta_detalle d join ventas v on v.id = d.venta_id
       where v.empresa_id = ${user.empresaId}::uuid and v.sucursal_id = any(${branches})`) : [];
     const pagos_venta = puedeVentas ? await query("pagos_venta", sql`select p.id, v.empresa_id, p.venta_id,
@@ -153,7 +156,7 @@ export async function desktopBootstrap(user: SessionUser, sucursalIds: string[],
       from compras c join almacenes a on a.id = c.almacen_id
       where c.empresa_id = ${user.empresaId}::uuid and coalesce(c.sucursal_id, a.sucursal_id) = any(${branches})`) : [];
     const compra_detalle = puedeAccederModulo(access, "compras") ? await query("compra_detalle", sql`select d.id,
-      c.empresa_id, d.compra_id, d.producto_id, d.cantidad, d.costo_unitario, d.subtotal
+      c.empresa_id, d.compra_id, d.producto_id, d.cantidad, d.costo_unitario, d.subtotal,${unitSchema.ready?sql`d.unidad_snapshot::text`:sql`null::text`} as unidad_snapshot
       from compra_detalle d join compras c on c.id = d.compra_id join almacenes a on a.id = c.almacen_id
       where c.empresa_id = ${user.empresaId}::uuid and coalesce(c.sucursal_id, a.sucursal_id) = any(${branches})`) : [];
     const sesiones_caja = (puedeAccederModulo(access, "caja") || puedeAccederModulo(access, "pos")) ? await query("sesiones_caja", sql`select s.id,
@@ -199,10 +202,10 @@ export async function desktopBootstrap(user: SessionUser, sucursalIds: string[],
       settings.gastos_recurrentes=await query("settings.gastos_recurrentes",sql`select r.*,c.nombre as categoria,f.nombre as cuenta from gastos_recurrentes r join categorias_gasto c on c.id=r.categoria_id and c.empresa_id=r.empresa_id join cuentas_financieras f on f.id=r.cuenta_financiera_id and f.empresa_id=r.empresa_id where r.empresa_id=${user.empresaId}::uuid and (r.sucursal_id is null or r.sucursal_id=any(${branches}))`);
       settings.gastos_detalles=await query("settings.gastos_detalles",sql`select g.id,g.empresa_id,g.sucursal_id,g.categoria_id,c.nombre as categoria,g.cuenta_financiera_id,f.nombre as cuenta,g.fecha,g.descripcion,g.referencia,g.subtotal,g.impuesto,g.total,g.asiento_id,g.recurrente_id from gastos g join categorias_gasto c on c.id=g.categoria_id and c.empresa_id=g.empresa_id join cuentas_financieras f on f.id=g.cuenta_financiera_id and f.empresa_id=g.empresa_id where g.empresa_id=${user.empresaId}::uuid and (g.sucursal_id is null or g.sucursal_id=any(${branches}))`);
     }
-    if(puedeAccederModulo(access,"inventario"))settings.inventario_catalogos=[{id:user.empresaId,
+    if(puedeAccederModulo(access,"inventario"))settings.inventario_catalogos=[{id:user.empresaId,presentaciones_disponibles:unitSchema.ready,
       categorias:[...await tx.execute(sql`select id,nombre from categorias where empresa_id=${user.empresaId}::uuid`)],
       marcas:[...await tx.execute(sql`select id,nombre from marcas where empresa_id=${user.empresaId}::uuid`)],
-      unidades:[...await tx.execute(sql`select id,nombre from unidades_medida where empresa_id=${user.empresaId}::uuid`)],
+      unidades:[...await tx.execute(sql`select id,nombre,codigo from unidades_medida where empresa_id=${user.empresaId}::uuid and codigo not like 'PRS_%'`)],
       impuestos:[...await tx.execute(sql`select id,nombre from impuestos where empresa_id=${user.empresaId}::uuid and activo=true`)],
       fiscales:[...await tx.execute(sql`select codigo as id,nombre from codigos_producto_fiscal where empresa_id=${user.empresaId}::uuid`)]}];
     settings.access=previous?[]:[{id:user.id,can_manage:puedeAccederModulo(access,"configuracion")&&access.esAdminEmpresa}];
@@ -228,7 +231,7 @@ export async function desktopBootstrap(user: SessionUser, sucursalIds: string[],
         .filter((row) => returned.has(`${String(row.entity_type)}:${String(row.entity_id)}`))
         .map((row) => ({ table: String(row.entity_type), id: String(row.entity_id), version: String(row.version) }));
     const tombstones = page.filter((row) => !returned.has(`${String(row.entity_type)}:${String(row.entity_id)}`)).map((row) => ({ table: String(row.entity_type), id: String(row.entity_id), version: String(row.seq) }));
-    return { empresaId: user.empresaId, delta: Boolean(previous), serverCursor: options ? signDesktopCursor(state, cursorScope) : null, hasMore, tombstones, versions,
+    return { empresaId: user.empresaId, capabilities:unitSchema.ready?["product_presentations_v1"]:[], delta: Boolean(previous), serverCursor: options ? signDesktopCursor(state, cursorScope) : null, hasMore, tombstones, versions,
       confirmedOperations: receipts.map((row) => ({ id:String(row.operation_id), result:row.result })),
       empresa_config: empresa && (!previous || changes.empresa_config?.includes(user.empresaId)) ? [empresa] : [], sucursales, cajas, rrhh, settings, compras, compra_detalle, sesiones_caja, caja_movimientos,caja_revisiones, cuentas_financieras, gastos,
       productos, clientes, impuestos, formas_pago, proveedores, ventas, venta_detalle, pagos_venta, movimientos_inventario, inventario_base, inventario_almacenes,transferencias_pendientes,

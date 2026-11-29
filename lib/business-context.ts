@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { SessionUser } from "./actions/session-helpers";
 import type { Tx } from "./db";
+import type {ProductUnitSnapshot} from "./product-units";
 
 export type BusinessContext = {
   user: SessionUser;
@@ -14,6 +15,7 @@ export type BusinessContext = {
   sucursalIds?: string[];
   eventDate?: Date;
   effects?: { stockPairs: Array<{ productoId: string; almacenId: string }> };
+  acceptedUnitSnapshots?:Array<ProductUnitSnapshot|undefined>;
 };
 
 const storage = new AsyncLocalStorage<BusinessContext>();

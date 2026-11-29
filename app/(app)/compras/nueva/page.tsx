@@ -1,3 +1,7 @@
+import {productUnitChoices} from "@/lib/product-units";
+import {productUnitsAvailable} from "@/lib/product-unit-catalog";
+import {dbConEmpresa} from "@/lib/db";
+import {sql} from "drizzle-orm";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
@@ -69,6 +73,7 @@ export default async function NuevaCompraPage() {
       .where(eq(impuestos.empresaId, user.empresaId)),
   ]);
 
+  const unitRows=await dbConEmpresa(user.empresaId,async tx=>await productUnitsAvailable(tx)?tx.execute(sql`select u.* from producto_unidades u join productos p on p.id=u.producto_id where p.empresa_id=${user.empresaId}::uuid and u.eliminado_en is null`):[]);
   const mapaImp = new Map(imps.map((i) => [i.id, parseFloat(i.tasa)]));
 
   return (
@@ -92,13 +97,13 @@ export default async function NuevaCompraPage() {
           label: scope.visible && a.sucursal ? `${a.nombre} - ${a.sucursal}` : a.nombre,
         }))}
         cuentasFinancieras={cfs}
-        productos={prods.map((p) => ({
+        productos={prods.flatMap((p) => productUnitChoices({
           id: p.id,
           sku: p.sku,
           nombre: p.nombre,
-          costoActual: parseFloat(p.costoPromedio),
+          precio:parseFloat(p.costoPromedio),codigoBarras:"",costoActual: parseFloat(p.costoPromedio),
           impuestoTasa: p.impuestoId ? (mapaImp.get(p.impuestoId) ?? 0) : 0,
-        }))}
+        },unitRows.filter(row=>row.producto_id===p.id),"compra").map(choice=>({...choice,costoActual:choice.presentacionId?parseFloat(p.costoPromedio)*Number(unitRows.find(row=>row.id===choice.presentacionId)?.factor_exacto??1):choice.costoActual})))}
       />
     </div>
   );

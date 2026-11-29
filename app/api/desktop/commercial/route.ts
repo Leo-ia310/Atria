@@ -14,7 +14,7 @@ const schema = z
     deviceId: z.string().uuid(),
     auth: desktopGrantSchema,
     command: commercialCommandSchema,
-    capability: z.literal("commercial-v1"),
+    capability: z.enum(["commercial-v1","commercial-units-v1"]),
   })
   .strict();
 export async function POST(request: Request) {

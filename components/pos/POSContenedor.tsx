@@ -40,10 +40,11 @@ import { useBarcodeScanner } from "@/components/dispositivos/useBarcodeScanner";
 import { ModalAbrirCaja } from "@/components/pos/ModalAbrirCaja";
 import { ModalPago } from "@/components/pos/ModalPago";
 import { SelectorCliente } from "@/components/pos/SelectorCliente";
-import { procesarVenta } from "@/lib/actions/ventas";
+import { procesarVenta,procesarVentaConPresentaciones } from "@/lib/actions/ventas";
 import type { PaisCodigo } from "@/lib/paises";
 
 export type ProductoPOS = {
+ presentacionId?:string;presentacionVersion?:number;
   id: string;
   sku: string;
   codigoBarras: string;
@@ -52,6 +53,8 @@ export type ProductoPOS = {
   costo: number;
   impuestoTasa: number;
 };
+
+function posProductKey(p:ProductoPOS){return p.presentacionId?`${p.id}:${p.presentacionId}`:p.id;}
 
 export type ClientePOS = {
   id: string;
@@ -237,10 +240,10 @@ function useCarritoPOS({
 
   function agregarAlCarrito(producto: ProductoPOS, cantidad = 1) {
     setCarrito((carritoActual) => {
-      const existente = carritoActual.find((item) => item.producto.id === producto.id);
+      const existente = carritoActual.find((item) => posProductKey(item.producto) === posProductKey(producto));
       if (existente) {
         return carritoActual.map((item) =>
-          item.producto.id === producto.id
+          posProductKey(item.producto) === posProductKey(producto)
             ? { ...item, cantidad: item.cantidad + cantidad }
             : item,
         );
@@ -257,7 +260,7 @@ function useCarritoPOS({
 
   function eliminarItem(productoId: string) {
     setCarrito((carritoActual) =>
-      carritoActual.filter((item) => item.producto.id !== productoId),
+      carritoActual.filter((item) => posProductKey(item.producto) !== productoId),
     );
   }
 
@@ -293,7 +296,7 @@ function actualizarCantidadCarrito(
   const siguiente: ItemCarrito[] = [];
   for (const item of carrito) {
     const actualizado =
-      item.producto.id === productoId
+      posProductKey(item.producto) === productoId
         ? { ...item, cantidad: Math.max(0, item.cantidad + delta) }
         : item;
     if (actualizado.cantidad > 0) siguiente.push(actualizado);
@@ -553,7 +556,7 @@ export function POSContenedor({
     const producto = encontrados[0];
     agregarAlCarrito(producto, 1);
     setCantidadEscaneo({
-      productoId: producto.id,
+      productoId: posProductKey(producto),
       nombre: producto.nombre,
       cantidadTexto: "",
       cantidadAplicada: 1,
@@ -836,7 +839,7 @@ function posContenedorView({
             ) : (
               <ul className="divide-y divide-[color:var(--color-border)]">
                 {carrito.map((it) => (
-                  <li key={it.producto.id} className="flex items-center gap-2 p-3">
+                  <li key={posProductKey(it.producto)} className="flex items-center gap-2 p-3">
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-small font-medium text-[color:var(--color-text-primary)]">
                         {it.producto.nombre}
@@ -848,7 +851,7 @@ function posContenedorView({
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => cambiarCantidad(it.producto.id, -1)}
+                        onClick={() => cambiarCantidad(posProductKey(it.producto), -1)}
                         aria-label={`Disminuir ${it.producto.nombre}`}
                         className="rounded p-1 hover:bg-[color:var(--color-surface-2)]"
                       >
@@ -859,7 +862,7 @@ function posContenedorView({
                       </span>
                       <button
                         type="button"
-                        onClick={() => cambiarCantidad(it.producto.id, +1)}
+                        onClick={() => cambiarCantidad(posProductKey(it.producto), +1)}
                         aria-label={`Aumentar ${it.producto.nombre}`}
                         className="rounded p-1 hover:bg-[color:var(--color-surface-2)]"
                       >
@@ -871,7 +874,7 @@ function posContenedorView({
                     </div>
                     <button
                       type="button"
-                      onClick={() => eliminarItem(it.producto.id)}
+                      onClick={() => eliminarItem(posProductKey(it.producto))}
                       aria-label={`Quitar ${it.producto.nombre}`}
                       className="rounded p-1 text-[color:var(--color-error)] hover:bg-[color:var(--color-error-bg)]"
                     >
@@ -958,7 +961,7 @@ function posContenedorView({
             ) : (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
                 {productosFiltrados.map((p) => (
-                  <button key={p.id} type="button" onClick={() => agregarAlCarrito(p)} className="group flex min-h-28 flex-col items-start border border-[color:var(--color-border)] bg-[color:var(--color-surface)] p-3 text-left transition hover:border-[color:var(--color-primary)] hover:bg-[color:var(--color-surface-2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--color-primary)]">
+                  <button key={posProductKey(p)} type="button" onClick={() => agregarAlCarrito(p)} className="group flex min-h-28 flex-col items-start border border-[color:var(--color-border)] bg-[color:var(--color-surface)] p-3 text-left transition hover:border-[color:var(--color-primary)] hover:bg-[color:var(--color-surface-2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--color-primary)]">
                     <div className="text-[11px] font-mono text-[color:var(--color-text-muted)]">{p.sku}</div>
                     <div className="mt-2 line-clamp-2 text-small font-semibold leading-5 text-[color:var(--color-text-primary)]">{p.nombre}</div>
                     <div className="mt-auto pt-2 text-base font-semibold text-[color:var(--color-primary)]">{formatearMoneda(p.precio, pais)}</div>
@@ -993,6 +996,7 @@ function posContenedorView({
                 clienteId: cliente?.id ?? "",
                 items: carrito.map((it) => ({
                   productoId: it.producto.id,
+                  presentacionId:it.producto.presentacionId,presentacionVersion:it.producto.presentacionVersion,
                   cantidad: it.cantidad,
                   precioUnitario: it.producto.precio,
                   descuento: it.descuento,

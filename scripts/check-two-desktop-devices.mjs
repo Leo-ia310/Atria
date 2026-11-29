@@ -17,6 +17,11 @@ export async function checkTwoDesktopDevices({db,s,sql,user,branch,warehouse,met
   const product=randomUUID(),otherProduct=randomUUID();
   await db.insert(s.productos).values([{id:product,empresaId:user.empresaId,sku:"E2E-COCA",nombre:"Coca-Cola E2E",precioBase:"10",costoPromedio:"4"},{id:otherProduct,empresaId:user.empresaId,sku:"E2E-OTHER",nombre:"Otro producto E2E",precioBase:"12",costoPromedio:"5"}]);
   await db.insert(s.existencias).values([{empresaId:user.empresaId,productoId:product,almacenId:warehouse,cantidad:"100"},{empresaId:user.empresaId,productoId:otherProduct,almacenId:warehouse,cantidad:"10"}]);
+  const [unit]=await db.insert(s.unidadesMedida).values({empresaId:user.empresaId,codigo:'LB',nombre:'Libra',esBase:true}).onConflictDoUpdate({target:[s.unidadesMedida.empresaId,s.unidadesMedida.codigo],set:{nombre:'Libra'}}).returning();
+  await db.update(s.productos).set({unidadBaseId:unit.id}).where(sql`id=${product}::uuid`);
+  const presentationId=randomUUID();
+  const {saveProductPresentations}=await import('../lib/product-unit-catalog.ts');
+  await db.transaction(tx=>saveProductPresentations(tx,user,product,unit.id,[{id:presentationId,nombre:'Bolsa 1 lb',referenciaCodigo:'LB',equivalencia:'1',precio:10,esCompra:true,esVenta:true,activa:true,soloEnteros:true,version:0}]));
   const [login,push,pull]=await Promise.all([import("../app/api/desktop/login/route.ts"),import("../app/api/sync/route.ts"),import("../app/api/sync/pull/route.ts")]);
   const server=createServer(async(req,res)=>{
     try {
@@ -66,7 +71,7 @@ export async function checkTwoDesktopDevices({db,s,sql,user,branch,warehouse,met
   await new Promise((resolve)=>server.listen(0,"127.0.0.1",resolve));
   try {
     const address=server.address();assert.ok(address&&typeof address!=="string");
-    const config={url:`http://127.0.0.1:${address.port}`,directory:path.join(directory,"desktop-devices"),email:user.email,password,empresaId:user.empresaId,branch,warehouse,product,otherProduct,method,initialDeviceCount:Number(existingDevices.n)};
+    const config={url:`http://127.0.0.1:${address.port}`,directory:path.join(directory,"desktop-devices"),email:user.email,password,empresaId:user.empresaId,branch,warehouse,product,otherProduct,method,presentationId,initialDeviceCount:Number(existingDevices.n)};
     const run=(executable,args,env=process.env)=>new Promise((resolve,reject)=>{
       const child=spawn(executable,args,{cwd:desktop,env,windowsHide:true,stdio:["ignore","pipe","pipe"]});let output="";
       child.stdout.on("data",(chunk)=>{output+=chunk});child.stderr.on("data",(chunk)=>{output+=chunk});child.on("error",reject);

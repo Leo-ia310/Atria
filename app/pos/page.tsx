@@ -1,5 +1,8 @@
 import { redirect } from "next/navigation";
 import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
+import {productUnitChoices} from "@/lib/product-units";
+import {productUnitsAvailable} from "@/lib/product-unit-catalog";
+import { dbConEmpresa } from "@/lib/db";
 import { db } from "@/lib/db";
 import {
   productos,
@@ -79,6 +82,7 @@ export default async function POSPage() {
       codigoBarras: productos.codigoBarras,
       nombre: productos.nombre,
       precio: productos.precioBase,
+      unidadNombre:sql<string>`(select nombre from unidades_medida where id=${productos.unidadBaseId} and empresa_id=${user.empresaId}::uuid)`,
       costo: productos.costoPromedio,
       impuestoId: productos.impuestoId,
     })
@@ -165,6 +169,7 @@ export default async function POSPage() {
     sesionPromise,
     cajasPromise,
   ]);
+  const unitRows=await dbConEmpresa(user.empresaId,async tx=>await productUnitsAvailable(tx)?tx.execute(sql`select u.* from producto_unidades u join productos p on p.id=u.producto_id where p.empresa_id=${user.empresaId}::uuid and u.eliminado_en is null`):[]);
   const sesionAbierta = sesionRows[0];
   const mapaImpuestos = new Map(
     impuestosList.map((impuesto) => [impuesto.id, parseFloat(impuesto.tasa)]),
@@ -185,15 +190,15 @@ export default async function POSPage() {
         value: c.id,
         label: `${c.codigo} — ${c.nombre}`,
       }))}
-      productos={productosList.map((p) => ({
+      productos={productosList.flatMap((p) => productUnitChoices({
         id: p.id,
         sku: p.sku,
         codigoBarras: p.codigoBarras ?? "",
         nombre: p.nombre,
-        precio: parseFloat(p.precio),
+        precio: parseFloat(p.precio),unidadNombre:p.unidadNombre,
         costo: parseFloat(p.costo),
         impuestoTasa: p.impuestoId ? (mapaImpuestos.get(p.impuestoId) ?? 0) : 0,
-      }))}
+      },unitRows.filter(row=>row.producto_id===p.id)))}
       clientes={clientesList.map((c) => ({
         id: c.id,
         nombre: c.nombre,

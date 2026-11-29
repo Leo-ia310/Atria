@@ -1,7 +1,11 @@
 import { z } from "zod";
+import { productUnitSnapshotSchema } from "../product-units";
 
 export const compraItemSchema = z.object({
   productoId: z.guid(),
+  presentacionId: z.guid().optional(),
+  presentacionVersion: z.number().int().nonnegative().optional(),
+  unidadSnapshot: productUnitSnapshotSchema.optional(),
   cantidad: z.coerce.number().positive(),
   costoUnitario: z.coerce.number().min(0),
   impuesto: z.coerce.number().min(0).default(0),

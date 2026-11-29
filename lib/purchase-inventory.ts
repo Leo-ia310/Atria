@@ -1,6 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { movimientosInventario, existencias, productos } from "./db/schema";
 import { dinero, aDecimalStr, type TX } from "./contabilidad/helpers";
+import {inventoryQuantity,type ProductUnitSnapshot} from "./product-units";
 /** Existing purchase inventory effect shared by immediate purchases and confirmed receiving. */
 export async function applyPurchaseInventory(
   tx: TX,
@@ -15,6 +16,7 @@ export async function applyPurchaseInventory(
       productoId: string;
       cantidad: number;
       costoUnitario: number;
+      unidadSnapshot?: ProductUnitSnapshot;
     }>;
   },
 ) {
@@ -24,8 +26,8 @@ export async function applyPurchaseInventory(
       productoId: it.productoId,
       almacenId: input.almacenId,
       tipo: input.tipo ?? "entrada_compra",
-      cantidad: aDecimalStr(it.cantidad),
-      costoUnitario: aDecimalStr(it.costoUnitario),
+      cantidad: aDecimalStr(inventoryQuantity(it)),
+      costoUnitario: aDecimalStr(it.unidadSnapshot?it.cantidad*it.costoUnitario/inventoryQuantity(it):it.costoUnitario),
       referenciaTabla: input.referenciaTabla,
       referenciaId: input.referenciaId,
       usuarioId: input.usuarioId,
@@ -86,7 +88,7 @@ export async function applyPurchaseInventory(
       cantidad: 0,
       costoTotal: 0,
     };
-    entrada.cantidad += it.cantidad;
+    entrada.cantidad += inventoryQuantity(it);
     entrada.costoTotal += it.cantidad * it.costoUnitario;
     entradasPorProducto.set(it.productoId, entrada);
   }
@@ -127,10 +129,10 @@ export async function applyPurchaseInventory(
         entrada.cantidad > 0 &&
         stock.cantidad + entrada.cantidad > 0
       ) {
-        const nuevoCosto = dinero(
+        const costValue =
           (stock.cantidad * prod.costoActual + entrada.costoTotal) /
-            (stock.cantidad + entrada.cantidad),
-        );
+            (stock.cantidad + entrada.cantidad);
+        const nuevoCosto=dinero(costValue);
         await tx
           .update(productos)
           .set({

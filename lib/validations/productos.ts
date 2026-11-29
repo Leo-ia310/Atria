@@ -1,4 +1,5 @@
 import { z } from "zod";
+import {configurePresentationSchema} from "../product-units";
 
 export const productoSchema = z
   .object({
@@ -10,6 +11,7 @@ export const productoSchema = z
     categoriaId: z.guid().optional().or(z.literal("")),
     marcaId: z.guid().optional().or(z.literal("")),
     unidadBaseId: z.guid().optional().or(z.literal("")),
+    presentaciones: z.array(configurePresentationSchema).max(50).optional(),
     impuestoId: z.guid().optional().or(z.literal("")),
     productoFiscalCodigo: z.string().trim().min(1).max(80).default("GENERAL_TAXABLE"),
     precioBase: z.coerce.number().min(0, "No puede ser negativo"),

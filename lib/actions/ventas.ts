@@ -1,5 +1,7 @@
 "use server";
 import {safeErrorMessage} from "@/lib/database-error";
+import { resolveProductUnitLines, ProductUnitError } from "../product-unit-service";
+import { inventoryQuantity } from "../product-units";
 
 
 import { businessEntityId, businessChildId, businessEventDate } from "@/lib/business-context";
@@ -46,7 +48,7 @@ import { crearSnapshotsImpuestoVenta, type SnapshotImpuestoVentaLinea } from "@/
 
 type Resultado =
   | { ok: true; ventaId: string; numero: string; asientoId: string;pendienteVerificacion?:boolean }
-  | { ok: false; error: string };
+  | { ok: false; error: string; code?: string };
 
 export async function procesarVenta(input: unknown, attemptKey?: string): Promise<Resultado> {
   const user = await requireSession();
@@ -60,11 +62,17 @@ export async function procesarVenta(input: unknown, attemptKey?: string): Promis
   });
 }
 
+export async function procesarVentaConPresentaciones(input:unknown,attemptKey:string):Promise<Resultado>{
+  return procesarVenta(input,attemptKey);
+}
+
 async function procesarVentaBusiness(
   data: z.output<typeof procesarVentaSchema>,
   user: Awaited<ReturnType<typeof requireSession>>,
   access: Extract<Awaited<ReturnType<typeof validarAccion>>, { ok: true }>["access"],
 ): Promise<Resultado> {
+  try { data = {...data,items:await dbConEmpresa(user.empresaId,tx=>resolveProductUnitLines(tx,user.empresaId,data.items,"venta"))}; }
+  catch(error) { if(error instanceof ProductUnitError)return {ok:false,error:error.message,code:error.code};throw error; }
   const [limiteTransacciones, limiteFacturas] = await Promise.all([
     validarLimitePlan(
       access,
@@ -97,7 +105,7 @@ async function procesarVentaBusiness(
   const amounts = posSaleAmounts(data.items,data.descuentoGlobal);
   const {subtotal,impuesto:impuestoTotal,descuentoTotal,total}=amounts;
   const costoTotal = dinero(
-    ...data.items.map((i) => dinero(i.cantidad * i.costoUnitario)),
+    ...data.items.map((i) => dinero(inventoryQuantity(i) * i.costoUnitario)),
   );
 
   let settlement:ReturnType<typeof saleSettlement>;
@@ -240,10 +248,13 @@ async function procesarVentaBusiness(
   const stockPorProducto = new Map(
     stockRows.map((row) => [row.productoId, parseFloat(row.cantidad)]),
   );
+  const requiredStock = new Map<string,number>();
   for (const item of data.items) {
     if (tipoPorProducto.get(item.productoId) === "servicio") continue;
     const disponible = stockPorProducto.get(item.productoId) ?? 0;
-    if (disponible < item.cantidad) {
+    const required=(requiredStock.get(item.productoId)??0)+inventoryQuantity(item);
+    requiredStock.set(item.productoId,required);
+    if (disponible + 0.0000001 < required) {
       return { ok: false, error: "No hay stock suficiente en la sucursal seleccionada" };
     }
   }
@@ -307,8 +318,9 @@ async function procesarVentaBusiness(
         data.items.map((it) => ({
           ventaId: venta.id,
           productoId: it.productoId,
-          cantidad: aDecimalStr(it.cantidad),
-          precioUnitario: aDecimalStr(it.precioUnitario),
+          cantidad: aDecimalStr(inventoryQuantity(it)),
+          precioUnitario: aDecimalStr(it.unidadSnapshot ? it.cantidad * it.precioUnitario / inventoryQuantity(it) : it.precioUnitario),
+          ...(it.unidadSnapshot?{unidadSnapshot:it.unidadSnapshot}:{}),
           descuento: aDecimalStr(it.descuento),
           impuesto: aDecimalStr(it.impuesto),
           costoUnitario: aDecimalStr(it.costoUnitario),
@@ -382,13 +394,13 @@ async function procesarVentaBusiness(
       );
       if (itemsInventario.length > 0) {
         await tx.insert(movimientosInventario).values(
-          itemsInventario.map((it) => ({
-            id: businessChildId(`movement:${it.productoId}`,0),
+          itemsInventario.map((it,index) => ({
+            id: businessChildId(`movement:${it.productoId}`,itemsInventario.slice(0,index).filter(line=>line.productoId===it.productoId).length),
             empresaId: user.empresaId,
             productoId: it.productoId,
             almacenId: data.almacenId,
             tipo: "salida_venta" as const,
-            cantidad: aDecimalStr(-it.cantidad),
+            cantidad: aDecimalStr(-inventoryQuantity(it)),
             costoUnitario: aDecimalStr(it.costoUnitario),
             referenciaTabla: "ventas",
             referenciaId: venta.id,
@@ -401,7 +413,7 @@ async function procesarVentaBusiness(
       for (const item of itemsInventario) {
         cantidadPorProducto.set(
           item.productoId,
-          (cantidadPorProducto.get(item.productoId) ?? 0) + item.cantidad,
+          (cantidadPorProducto.get(item.productoId) ?? 0) + inventoryQuantity(item),
         );
       }
       await Promise.all(
@@ -554,7 +566,8 @@ async function procesarVentaBusiness(
           const p = mapaProd.get(it.productoId);
           return {
             productoId:it.productoId,
-            nombre: p?.nombre ?? "Producto",
+            nombre: (p?.nombre ?? "Producto") + (it.unidadSnapshot ? ` · ${it.unidadSnapshot.nombre}` : ""),
+            ...(it.unidadSnapshot?{unidadSnapshot:it.unidadSnapshot}:{}),
             sku: p?.sku ?? "",
             cantidad: it.cantidad,
             precioUnitario: it.precioUnitario,

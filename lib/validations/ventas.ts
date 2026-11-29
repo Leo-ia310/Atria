@@ -1,9 +1,13 @@
 import { z } from "zod";
 import { manualPaymentEvidenceSchema } from "../pos-payment";
 import { posMoney } from "../pos-money";
+import { productUnitSnapshotSchema } from "../product-units";
 
 export const ventaItemSchema = z.object({
   productoId: z.guid(),
+  presentacionId: z.guid().optional(),
+  presentacionVersion: z.number().int().nonnegative().optional(),
+  unidadSnapshot: productUnitSnapshotSchema.optional(),
   cantidad: z.coerce.number().positive("Cantidad debe ser positiva"),
   precioUnitario: z.coerce.number().min(0),
   descuento: z.coerce.number().finite().min(0).default(0).transform(posMoney),

@@ -1,4 +1,5 @@
 import { CashSessionError } from "./cash-service";
+import {productUnitOperationType} from "./product-units";
 import {bindDesktopReceipt} from './desktop-receipt-core';
 import {recoverDesktopReceipt,receiptPolicy} from './desktop-receipts';
 import { registrarMovimientoCaja } from "./actions/caja-integrity";
@@ -47,7 +48,9 @@ export function operationPriority(op: DesktopOperation): number {
   return 40;
 }
 
-async function dispatch(tx: Tx, user: SessionUser, op: DesktopOperation, branches: string[]): Promise<{ ok: boolean; error?: string }> {
+async function dispatch(tx: Tx, user: SessionUser, original: DesktopOperation, branches: string[]): Promise<{ ok: boolean; error?: string;code?:string }> {
+  // Persist the protocol-specific type: an older Cloud must reject it before applying stock.
+  const op={...original,entityType:productUnitOperationType(original.entityType)};
   const p = op.payload;
   if (op.empresaId && op.empresaId !== user.empresaId || op.usuarioId && op.usuarioId !== user.id) throw new DesktopOperationError("El contexto de la operación no coincide con la sesión.", "TENANT_MISMATCH");
   const branch = text(op.sucursalId) || text(p.sucursalId);
@@ -141,7 +144,7 @@ async function dispatch(tx: Tx, user: SessionUser, op: DesktopOperation, branche
       return procesarVenta({ sesionCajaId: p.sesionCajaId ? uuid.parse(p.sesionCajaId) : undefined, sucursalId: branch, almacenId, clienteId: p.clienteId ?? "", items: lines, pagos: payments.map((item) => ({ ...item, referencia: item.referencia ?? "" })), esCredito, diasCredito: p.diasCredito ?? 0, notas: p.notas ?? "" });
     }
     case "compra": {
-      const lines = z.array(z.object({ productoId: uuid, cantidad: z.number().positive(), costoUnitario: z.number().nonnegative() })).min(1).max(200).parse(p.lines);
+      const lines = z.array(z.object({ productoId: uuid, cantidad: z.number().positive(), costoUnitario: z.number().nonnegative() }).passthrough()).min(1).max(200).parse(p.lines);
       const totalBase = lines.reduce((sum,line) => sum + line.cantidad * line.costoUnitario,0);
       let assignedTax = 0;
       const items = lines.map((line,index) => { const impuesto = index === lines.length-1 ? money(number(p.impuesto ?? 0)-assignedTax) : money(number(p.impuesto ?? 0) * line.cantidad * line.costoUnitario / Math.max(totalBase,0.01)); assignedTax += impuesto; return { ...line, impuesto }; });
@@ -189,11 +192,11 @@ export async function applyDesktopOperation(user: SessionUser, deviceId: string,
     const eventDate = typeof eventValue === "string" ? new Date(z.string().datetime().parse(eventValue)) : undefined;
     if (eventDate && eventDate.getTime() > Date.now() + 60000) throw new DesktopOperationError("La fecha del equipo está adelantada. Revisa el reloj y la operación.", "CLOCK_CONFLICT");
     const effects = { stockPairs: [] as Array<{productoId:string;almacenId:string}> };
-    const value = await inBusinessContext({ user, tx, invalidations, deviceId, operationId: op.id, localIds, eventDate, effects, identity: { type: op.entityType, id: op.entityId }, sucursalIds: text(op.sucursalId) ? [text(op.sucursalId)] : branches }, async () => {
+    const value = await inBusinessContext({ user, tx, invalidations, deviceId, operationId: op.id, localIds, eventDate, effects, identity: { type: productUnitOperationType(op.entityType), id: op.entityId }, sucursalIds: text(op.sucursalId) ? [text(op.sucursalId)] : branches }, async () => {
       try { return await dispatch(tx,user,op,branches); }
       catch(error){ if(error instanceof CashSessionError)throw new DesktopOperationError(error.message,"CASH_REVIEW_REQUIRED");throw error; }
     });
-    if (!value.ok) throw new DesktopOperationError(value.error ?? "La operación no cumple las reglas actuales de ARCA.");
+    if (!value.ok) throw new DesktopOperationError(value.error ?? "La operación no cumple las reglas actuales de ARCA.",value.code);
     const bound=bindDesktopReceipt(value,{empresaId:user.empresaId,userId:user.id,deviceId,operationId:op.id,idempotencyKey:op.idempotencyKey,entityType:op.entityType,entityId:op.entityId,operation:op.operation,requestHash},branch||null,receiptPolicy(op.entityType,op.payload) as Record<string,unknown>);
     const confirmed=await recoverDesktopReceipt(tx,user,deviceId,branches,{empresa_id:user.empresaId,user_id:user.id,device_id:deviceId,operation_id:op.id,idempotency_key:op.idempotencyKey,entity_type:op.entityType,entity_id:op.entityId,request_hash:requestHash,result:bound},op.operation);
     await tx.execute(sql`insert into desktop_operations(empresa_id,idempotency_key,operation_id,device_id,user_id,entity_type,entity_id,request_hash,result,stock_pairs)

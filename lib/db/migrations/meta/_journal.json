@@ -232,6 +232,13 @@
       "when": 1794340980000,
       "tag": "0032_procurement",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795820400000,
+      "tag": "0033_product_units",
+      "breakpoints": true
     }
   ]
 }

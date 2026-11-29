@@ -1,3 +1,5 @@
+import {dbConEmpresa} from "@/lib/db";
+import {loadProductPresentations,productUnitsAvailable} from "@/lib/product-unit-catalog";
 import { notFound } from "next/navigation";
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -54,11 +56,13 @@ export default async function EditarProductoPage({
     .limit(1);
 
   if (!producto) notFound();
+  const presentacionesHabilitadas=await dbConEmpresa(user.empresaId,productUnitsAvailable);
+  const presentaciones=presentacionesHabilitadas&&producto.unidadBaseId?await dbConEmpresa(user.empresaId,tx=>loadProductPresentations(tx,user.empresaId,producto.id)):undefined;
 
   const [cats, mks, uns, imps, fiscales] = await Promise.all([
     db.select({ id: categorias.id, nombre: categorias.nombre }).from(categorias).where(eq(categorias.empresaId, user.empresaId)),
     db.select({ id: marcas.id, nombre: marcas.nombre }).from(marcas).where(eq(marcas.empresaId, user.empresaId)),
-    db.select({ id: unidadesMedida.id, nombre: unidadesMedida.nombre }).from(unidadesMedida).where(eq(unidadesMedida.empresaId, user.empresaId)),
+    db.select({ id: unidadesMedida.id, nombre: unidadesMedida.nombre, codigo:unidadesMedida.codigo }).from(unidadesMedida).where(eq(unidadesMedida.empresaId, user.empresaId)),
     db.select({ id: impuestos.id, nombre: impuestos.nombre, tasa: impuestos.tasa }).from(impuestos).where(eq(impuestos.empresaId, user.empresaId)),
     db
       .select({
@@ -73,7 +77,7 @@ export default async function EditarProductoPage({
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title={producto.nombre} subtitle={`SKU ${producto.sku}`} />
-      <ProductoForm
+      <ProductoForm presentacionesHabilitadas={presentacionesHabilitadas}
         productoId={producto.id}
         defaults={{
           sku: producto.sku,
@@ -84,6 +88,7 @@ export default async function EditarProductoPage({
           categoriaId: producto.categoriaId ?? "",
           marcaId: producto.marcaId ?? "",
           unidadBaseId: producto.unidadBaseId ?? "",
+          presentaciones,
           impuestoId: producto.impuestoId ?? "",
           productoFiscalCodigo: producto.productoFiscalCodigo ?? "GENERAL_TAXABLE",
           precioBase: desdeDecimal(producto.precioBase),
@@ -97,7 +102,7 @@ export default async function EditarProductoPage({
         }}
         categorias={cats.map((c) => ({ value: c.id, label: c.nombre }))}
         marcas={mks.map((m) => ({ value: m.id, label: m.nombre }))}
-        unidades={uns.map((u) => ({ value: u.id, label: u.nombre }))}
+        unidades={uns.filter(u=>!u.codigo.startsWith("PRS_")).map((u) => ({ value: u.id, label: u.nombre,codigo:u.codigo }))}
         impuestos={imps.map((i) => ({
           value: i.id,
           label: `${i.nombre} (${(parseFloat(i.tasa) * 100).toFixed(0)}%)`,

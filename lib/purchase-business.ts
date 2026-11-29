@@ -1,4 +1,6 @@
 import {safeErrorMessage} from "@/lib/database-error";
+import {resolveProductUnitLines,ProductUnitError} from "./product-unit-service";
+import {inventoryQuantity} from "./product-units";
 import { normalizeSupplierDocument } from "./supplier-document-identity";
 import { fechaMediodiaUTC } from "@/lib/dates";
 
@@ -30,7 +32,7 @@ import { getPoliticasNegocio } from "@/lib/politicas-negocio";
 
 export type Resultado =
   | { ok: true; compraId: string; asientoId: string }
-  | { ok: false; error: string };
+  | { ok: false; error: string; code?: string };
 
 import { applyPurchaseInventory } from "./purchase-inventory";
 export async function procesarCompraBusiness(
@@ -43,6 +45,8 @@ export async function procesarCompraBusiness(
     lineAmounts?: number[];
   },
 ): Promise<Resultado> {
+  try { data={...data,items:await dbConEmpresa(user.empresaId,tx=>resolveProductUnitLines(tx,user.empresaId,data.items,"compra"))}; }
+  catch(error){if(error instanceof ProductUnitError)return {ok:false,error:error.message,code:error.code};throw error;}
   if (!document && data.numeroFactura?.trim()) {
     const number = normalizeSupplierDocument(data.numeroFactura);
     const duplicate = await dbConEmpresa(user.empresaId, async (tx) => {
@@ -160,8 +164,9 @@ export async function procesarCompraBusiness(
         data.items.map((it, index) => ({
           compraId: compra.id,
           productoId: it.productoId,
-          cantidad: aDecimalStr(it.cantidad),
-          costoUnitario: aDecimalStr(it.costoUnitario),
+          cantidad: aDecimalStr(inventoryQuantity(it)),
+          costoUnitario: aDecimalStr(it.unidadSnapshot?it.cantidad*it.costoUnitario/inventoryQuantity(it):it.costoUnitario),
+          ...(it.unidadSnapshot?{unidadSnapshot:it.unidadSnapshot}:{}),
           impuesto: aDecimalStr(it.impuesto),
           subtotal: aDecimalStr(
             document?.lineAmounts?.[index] ??

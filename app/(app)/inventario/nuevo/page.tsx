@@ -1,3 +1,5 @@
+import {dbConEmpresa} from "@/lib/db";
+import {productUnitsAvailable} from "@/lib/product-unit-catalog";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
@@ -17,6 +19,7 @@ export default async function NuevoProductoPage({
   searchParams?: Promise<{ codigoBarras?: string }>;
 }) {
   const user = await requireSession();
+  const presentacionesHabilitadas=await dbConEmpresa(user.empresaId,productUnitsAvailable);
   const params = searchParams ? await searchParams : {};
   const codigoBarras =
     typeof params.codigoBarras === "string" ? params.codigoBarras.slice(0, 80) : "";
@@ -31,7 +34,7 @@ export default async function NuevoProductoPage({
       .from(marcas)
       .where(eq(marcas.empresaId, user.empresaId)),
     db
-      .select({ id: unidadesMedida.id, nombre: unidadesMedida.nombre })
+      .select({ id: unidadesMedida.id, nombre: unidadesMedida.nombre, codigo:unidadesMedida.codigo })
       .from(unidadesMedida)
       .where(eq(unidadesMedida.empresaId, user.empresaId)),
     db
@@ -51,11 +54,11 @@ export default async function NuevoProductoPage({
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Nuevo producto" subtitle="Agrega un nuevo SKU a tu catálogo" />
-      <ProductoForm
+      <ProductoForm presentacionesHabilitadas={presentacionesHabilitadas}
         defaults={{ codigoBarras }}
         categorias={cats.map((c) => ({ value: c.id, label: c.nombre }))}
         marcas={mks.map((m) => ({ value: m.id, label: m.nombre }))}
-        unidades={uns.map((u) => ({ value: u.id, label: u.nombre }))}
+        unidades={uns.filter(u=>!u.codigo.startsWith("PRS_")).map((u) => ({ value: u.id, label: u.nombre,codigo:u.codigo }))}
         impuestos={imps.map((i) => ({
           value: i.id,
           label: `${i.nombre} (${(parseFloat(i.tasa) * 100).toFixed(0)}%)`,

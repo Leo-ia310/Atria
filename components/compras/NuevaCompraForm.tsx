@@ -9,12 +9,13 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
-import { procesarCompra } from "@/lib/actions/compras";
+import { procesarCompra,procesarCompraConPresentaciones } from "@/lib/actions/compras";
 import { formatearMoneda } from "@/lib/utils";
 import { fechaISOEnZona } from "@/lib/dates";
 import type { PaisCodigo } from "@/lib/paises";
 
 type ProductoOpcion = {
+ presentacionId?:string;presentacionVersion?:number;
   id: string;
   sku: string;
   nombre: string;
@@ -25,6 +26,7 @@ type ProductoOpcion = {
 type CuentaFinOpcion = { id: string; nombre: string };
 
 type Linea = {
+ presentacionId?:string;presentacionVersion?:number;
   id: string;
   productoId: string;
   cantidad: number;
@@ -79,7 +81,7 @@ export function NuevaCompraForm({
           linea.id === lineaAReemplazar
             ? {
                 ...linea,
-                productoId: p.id,
+                productoId: p.id,presentacionId:p.presentacionId,presentacionVersion:p.presentacionVersion,
                 costoUnitario: p.costoActual,
                 impuesto: linea.cantidad * p.costoActual * p.impuestoTasa,
               }
@@ -94,7 +96,7 @@ export function NuevaCompraForm({
       ...ls,
       {
         id: crypto.randomUUID(),
-        productoId: p.id,
+        productoId: p.id,presentacionId:p.presentacionId,presentacionVersion:p.presentacionVersion,
         cantidad: 1,
         costoUnitario: p.costoActual,
         impuesto: p.costoActual * p.impuestoTasa,
@@ -114,7 +116,7 @@ export function NuevaCompraForm({
       ls.map((l) => {
         if (l.id !== id) return l;
         const actualizada = { ...l, ...cambios };
-        const producto = productos.find((p) => p.id === actualizada.productoId);
+        const producto = productos.find((p) => p.id === actualizada.productoId&&p.presentacionId===actualizada.presentacionId);
         if (producto && (cambios.cantidad !== undefined || cambios.costoUnitario !== undefined)) {
           actualizada.impuesto =
             actualizada.cantidad * actualizada.costoUnitario * producto.impuestoTasa;
@@ -133,7 +135,7 @@ export function NuevaCompraForm({
   const impuesto = lineas.reduce((acc, l) => acc + l.impuesto, 0);
   const total = subtotal + impuesto;
 
-  const submitPurchase = useWebAttempt(procesarCompra,'compra');
+  const submitPurchase = useWebAttempt(lineas.some(line=>line.presentacionId)?procesarCompraConPresentaciones:procesarCompra,'compra');
 
   async function enviar() {
     if (lineas.length === 0) {
@@ -151,7 +153,7 @@ export function NuevaCompraForm({
         diasCredito: esCredito ? diasCredito : 0,
         cuentaFinancieraId: esCredito ? "" : cuentaFinId,
         items: lineas.map((l) => ({
-          productoId: l.productoId,
+          productoId: l.productoId,presentacionId:l.presentacionId,presentacionVersion:l.presentacionVersion,
           cantidad: l.cantidad,
           costoUnitario: l.costoUnitario,
           impuesto: l.impuesto,
@@ -274,7 +276,7 @@ export function NuevaCompraForm({
               <div className="absolute left-0 right-0 top-full z-10 mt-1 max-h-72 overflow-y-auto rounded-md border border-[color:var(--color-border)] bg-[color:var(--color-surface)] shadow-lg">
                 {productosFiltrados.map((p) => (
                   <button
-                    key={p.id}
+                    key={`${p.id}:${p.presentacionId??"base"}`}
                     type="button"
                     onClick={() => agregarProducto(p)}
                     className="flex w-full items-center justify-between gap-3 border-b border-[color:var(--color-border)] px-3 py-2 text-left text-small last:border-b-0 hover:bg-[color:var(--color-surface-2)]"
@@ -368,7 +370,7 @@ function LineasCompraTable({
         </thead>
         <tbody>
           {lineas.map((linea) => {
-            const producto = productos.find((item) => item.id === linea.productoId);
+            const producto = productos.find((item) => item.id === linea.productoId&&item.presentacionId===linea.presentacionId);
             const productoNombre = producto?.nombre ?? "producto";
             return (
               <tr key={linea.id} className="border-b border-[color:var(--color-border)]">

@@ -1,4 +1,8 @@
 import {inputMessage} from './document-display';
+import {resolveProductUnitLines} from './product-unit-service';
+import {productUnitsAvailable} from './product-unit-catalog';
+import {productUnitChoices} from './product-units';
+import {inBusinessContext} from './business-context';
 import { createHash, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import {
@@ -205,6 +209,11 @@ async function snapshot(
   user: SessionUser,
   d: CommercialDraft,
 ): Promise<CommercialSnapshot> {
+  if(d.items.some(line=>line.presentacionId||line.unidadSnapshot)){
+    must(d.unitProtocol===1,"Actualiza ARCA antes de guardar presentaciones en este documento.");
+    const lines=await resolveProductUnitLines(tx(),user.empresaId,d.items.map(line=>({...line,unidadSnapshot:undefined,costoUnitario:0})),"venta");
+    d={...d,items:lines.map(({costoUnitario,...line})=>{void costoUnitario;return line;})};
+  }
   const [company] = await tx().execute(
     sql`select e.razon_social as nombre,e.nombre_comercial as "nombreComercial",e.direccion,e.telefono,e.email,e.logo_url as "logoUrl",p.ruc,coalesce(p.perfil,'configuracion_pendiente') as "perfilFiscal",e.moneda from empresas e left join perfiles_documentales p on p.empresa_id=e.id where e.id=${user.empresaId}::uuid`,
   );
@@ -229,7 +238,7 @@ async function snapshot(
       sql`select nombre from productos where id=${line.productoId}::uuid and empresa_id=${user.empresaId}::uuid and activo and eliminado_en is null`,
     );
     must(product, "Producto no autorizado o inactivo.");
-    items.push({ ...line, nombre: String(product.nombre) });
+    items.push({ ...line, nombre: String(product.nombre)+(line.unidadSnapshot?` · ${line.unidadSnapshot.nombre}`:"") });
   }
   return {
     ...d,
@@ -343,7 +352,10 @@ async function command(
     return {
       ok: true,
       options: {
-        products,
+        products: await productUnitsAvailable(tx())?await (async()=>{
+          const rows=await tx().execute(sql`select u.* from producto_unidades u join productos p on p.id=u.producto_id where p.empresa_id=${user.empresaId}::uuid and u.activa and u.eliminado_en is null`);
+          return products.flatMap(p=>productUnitChoices({id:String(p.id),nombre:String(p.nombre),precio:Number(p.precio),codigoBarras:"",tasa:Number(p.tasa)},rows.filter(row=>row.producto_id===p.id)).map(p=>({...p,precio:String(p.precio)})));
+        })():products,
         customers,
         warehouses,
         sessions,
@@ -459,6 +471,7 @@ async function command(
       "Solo puedes editar borradores; crea una nueva revisión.",
     );
     must(c.draft, "Falta el borrador.");
+    must(!s.unitProtocol||c.draft.unitProtocol===1,"Este documento contiene presentaciones. Actualiza ARCA antes de editarlo.");
     const revised = await snapshot(user, c.draft),
       previousVersion = o.version;
     o.version++;
@@ -524,7 +537,7 @@ async function command(
       companyCurrency?.moneda === s.moneda,
       "La moneda operativa cambió. Crea y acepta una nueva revisión; no se aplicará un tipo de cambio implícito.",
     );
-    const items = [];
+    const items:Array<CommercialSnapshot["items"][number]&{costoUnitario:number}> = [];
     for (const line of s.items) {
       const sessions=await tx().execute(sql`select s.id,c.nombre as nombre from sesiones_caja s join cajas c on c.id=s.caja_id and c.empresa_id=s.empresa_id where s.empresa_id=${user.empresaId}::uuid and c.sucursal_id=${c.sucursalId}::uuid and s.estado='abierta' order by c.nombre,c.id`);
     const [p] = await tx().execute(
@@ -533,7 +546,8 @@ async function command(
       must(p, "Producto ya no disponible; crea una revisión.");
       items.push({ ...line, costoUnitario: Number(p.costo) });
     }
-    const result = await procesarVenta(
+    await tx().execute(sql`select set_config('app.product_units_protocol','1',true)`);
+    const result = await inBusinessContext({...currentBusinessContext()!,acceptedUnitSnapshots:s.items.map(line=>line.unidadSnapshot)},()=>procesarVenta(
       {
         sucursalId: o.sucursal_id,
         clienteId: s.clienteId ?? "",
@@ -545,6 +559,7 @@ async function command(
             descuento,
             impuesto,
             costoUnitario,
+            presentacionId,presentacionVersion,unidadSnapshot,
           }) => ({
             productoId,
             cantidad,
@@ -552,13 +567,14 @@ async function command(
             descuento,
             impuesto,
             costoUnitario,
+            presentacionId,presentacionVersion,unidadSnapshot,
           }),
         ),
         ...c.settlement,
         notas: `${c.kind} ${c.id} revisión ${o.version}`,
       },
       c.requestId,
-    );
+    ));
     if (!result.ok) return result;
     await tx().execute(
       sql`insert into comercial_conversiones(empresa_id,origen_id,revision,venta_id,usuario_id,device_id,request_id) values(${user.empresaId}::uuid,${o.id}::uuid,${o.version},${result.ventaId}::uuid,${user.id}::uuid,${device}::uuid,${c.requestId}::uuid)`,

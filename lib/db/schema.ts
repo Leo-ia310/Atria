@@ -990,6 +990,17 @@ export const productoUnidades = pgTable(
       .notNull()
       .references(() => unidadesMedida.id),
     factor: numeric("factor", { precision: 18, scale: 4 }).notNull(),
+    factorExacto: numeric("factor_exacto", { precision: 26, scale: 12 }),
+    referenciaCodigo: text("referencia_codigo"),
+    equivalencia: numeric("equivalencia", { precision: 26, scale: 12 }),
+    nombre: text("nombre"),
+    precioVenta: numeric("precio_venta", { precision: 18, scale: 4 }),
+    codigoBarras: text("codigo_barras"),
+    activa: boolean("activa").notNull().default(true),
+    version: integer("version").notNull().default(1),
+    soloEnteros: boolean("solo_enteros").notNull().default(false),
+    actualizadoEn: timestamp("actualizado_en", { withTimezone: true }).notNull().defaultNow(),
+    eliminadoEn: timestamp("eliminado_en", { withTimezone: true }),
     esVenta: boolean("es_venta").notNull().default(true),
     esCompra: boolean("es_compra").notNull().default(true),
   },
@@ -1337,6 +1348,7 @@ export const compraDetalle = pgTable(
     productoId: uuid("producto_id")
       .notNull()
       .references(() => productos.id),
+    unidadSnapshot: jsonb("unidad_snapshot"),
     loteId: uuid("lote_id").references(() => lotes.id),
     cantidad: numeric("cantidad", { precision: 18, scale: 4 }).notNull(),
     costoUnitario: numeric("costo_unitario", { precision: 18, scale: 4 }).notNull(),
@@ -1570,6 +1582,7 @@ export const ventaDetalle = pgTable(
     productoId: uuid("producto_id")
       .notNull()
       .references(() => productos.id),
+    unidadSnapshot: jsonb("unidad_snapshot"),
     loteId: uuid("lote_id").references(() => lotes.id),
     cantidad: numeric("cantidad", { precision: 18, scale: 4 }).notNull(),
     precioUnitario: numeric("precio_unitario", { precision: 18, scale: 4 }).notNull(),

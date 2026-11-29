@@ -18,6 +18,7 @@ export type FilaInventario = {
   costo: string;
   existencia: number;
   stockMinimo: string;
+  unidadNombre?:string|null;
   activo: boolean;
 };
 
@@ -156,9 +157,9 @@ export function InventarioBuscador({
                   <td className="px-3 py-3 text-right text-[color:var(--color-text-muted)] sm:px-4">
                     {formatearMoneda(desdeDecimal(r.costo), pais)}
                   </td>
-                  <td className="px-3 py-3 text-right sm:px-4">{r.existencia.toFixed(2)}</td>
+                  <td className="px-3 py-3 text-right sm:px-4">{r.existencia.toLocaleString("es-NI",{maximumFractionDigits:4})} {r.unidadNombre}</td>
                   <td className="px-3 py-3 text-right sm:px-4">
-                    {desdeDecimal(r.stockMinimo).toFixed(0)}
+                    {desdeDecimal(r.stockMinimo).toLocaleString("es-NI",{maximumFractionDigits:4})}
                   </td>
                   <td className="px-3 py-3 sm:px-4">
                     {r.activo ? (

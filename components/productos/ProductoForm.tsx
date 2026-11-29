@@ -1,6 +1,7 @@
 "use client";
 
 import type { z } from "zod";
+import {PresentacionesProducto} from "./PresentacionesProducto";
 
 import { useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -23,7 +24,7 @@ import { SelectConAgregar } from "@/components/productos/SelectConAgregar";
 import { prefijoSkuCategoria } from "@/lib/sku";
 import { cn } from "@/lib/utils";
 
-type OpcionRef = { value: string; label: string };
+type OpcionRef = { value: string; label: string; codigo?:string };
 
 function valoresInicialesProducto(defaults?: Partial<ProductoInput>): Partial<ProductoInput> {
   return {
@@ -35,6 +36,7 @@ function valoresInicialesProducto(defaults?: Partial<ProductoInput>): Partial<Pr
     categoriaId: defaults?.categoriaId ?? "",
     marcaId: defaults?.marcaId ?? "",
     unidadBaseId: defaults?.unidadBaseId ?? "",
+    presentaciones: defaults?.presentaciones,
     impuestoId: defaults?.impuestoId ?? "",
     productoFiscalCodigo: defaults?.productoFiscalCodigo ?? "GENERAL_TAXABLE",
     precioBase: defaults?.precioBase ?? 0,
@@ -56,7 +58,9 @@ export function ProductoForm({
   unidades,
   impuestos,
   codigosFiscales,
+  presentacionesHabilitadas=false,
 }: {
+  presentacionesHabilitadas?:boolean;
   productoId?: string;
   defaults?: Partial<ProductoInput>;
   categorias: OpcionRef[];
@@ -148,12 +152,13 @@ export function ProductoForm({
               ]}
             />
             <Select
-              label="Unidad de medida"
+              label="Unidad de inventario"
               placeholder="Selecciona..."
               {...register("unidadBaseId")}
               options={unidades}
             />
           </div>
+          {presentacionesHabilitadas?<PresentacionesProducto controls={{Input,Select,Button}} baseCodigo={unidades.find(unit=>unit.value===watch("unidadBaseId"))?.codigo} precioBase={Number(watch("precioBase")||0)} values={watch("presentaciones")} onChange={values=>setValue("presentaciones",values,{shouldDirty:true,shouldValidate:true})}/>:<p className="text-sm text-[color:var(--color-text-muted)]">Las presentaciones requieren un servidor actualizado y la sincronización del catálogo.</p>}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <SelectConAgregar
               label="Categoría"

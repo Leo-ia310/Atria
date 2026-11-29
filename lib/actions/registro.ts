@@ -306,6 +306,9 @@ export async function registrarEmpresa(
         { empresaId: empresaCreada.id, codigo: "ML", nombre: "Mililitro", esBase: false },
         { empresaId: empresaCreada.id, codigo: "CJA", nombre: "Caja", esBase: false },
         { empresaId: empresaCreada.id, codigo: "PQT", nombre: "Paquete", esBase: false },
+        { empresaId: empresaCreada.id, codigo: "LB", nombre: "Libra", esBase: false },
+        { empresaId: empresaCreada.id, codigo: "QQ100LB", nombre: "Quintal de 100 lb", esBase: false },
+        { empresaId: empresaCreada.id, codigo: "GAL_US", nombre: "Galón US", esBase: false },
       ]);
 
       const [impuestoPrincipal] = await tx.insert(impuestosTable).values({

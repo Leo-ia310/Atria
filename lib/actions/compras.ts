@@ -21,4 +21,8 @@ export async function procesarCompra(input: unknown, attemptKey?: string): Promi
   });
 }
 
+export async function procesarCompraConPresentaciones(input:unknown,attemptKey:string):Promise<Resultado>{
+  return procesarCompra(input,attemptKey);
+}
+
 
