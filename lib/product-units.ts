@@ -40,7 +40,7 @@ export type ProductUnitCode = (typeof PRODUCT_UNITS)[number]["codigo"];
 export function productUnitOperationType(type: string): string {
   return type === "venta_unidades_v1"
     ? "venta"
-    : type === "compra_unidades_v1"
+    : type === "compra_unidades_v1" || type === "compra_form_v1"
       ? "compra"
       : type;
 }

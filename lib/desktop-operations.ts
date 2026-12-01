@@ -58,6 +58,7 @@ async function dispatch(tx: Tx, user: SessionUser, original: DesktopOperation, b
   // Persist the protocol-specific type: an older Cloud must reject it before applying stock.
   const op={...original,entityType:productUnitOperationType(original.entityType)};
   const p = op.payload;
+  if(original.entityType === "compra_form_v1" && p.purchaseFormVersion !== 1) throw new Error("UNSUPPORTED_PURCHASE_FORM_VERSION");
   if (op.empresaId && op.empresaId !== user.empresaId || op.usuarioId && op.usuarioId !== user.id) throw new DesktopOperationError("El contexto de la operación no coincide con la sesión.", "TENANT_MISMATCH");
   const branch = text(op.sucursalId) || text(p.sucursalId);
   if (branch && !branches.includes(branch)) throw new DesktopOperationError("Sucursal no autorizada.", "BRANCH_DENIED");
@@ -150,11 +151,13 @@ async function dispatch(tx: Tx, user: SessionUser, original: DesktopOperation, b
       return procesarVenta({ sesionCajaId: p.sesionCajaId ? uuid.parse(p.sesionCajaId) : undefined, sucursalId: branch, almacenId, clienteId: p.clienteId ?? "", items: lines, pagos: payments.map((item) => ({ ...item, referencia: item.referencia ?? "" })), esCredito, diasCredito: p.diasCredito ?? 0, notas: p.notas ?? "" });
     }
     case "compra": {
-      const lines = z.array(z.object({ productoId: uuid, cantidad: z.number().positive(), costoUnitario: z.number().nonnegative() }).passthrough()).min(1).max(200).parse(p.lines);
+      const lines = z.array(z.object({ productoId: uuid, cantidad: z.number().positive(), costoUnitario: z.number().nonnegative(),impuesto:z.number().finite().nonnegative().optional() }).passthrough()).min(1).max(200).parse(p.lines);
       const totalBase = lines.reduce((sum,line) => sum + line.cantidad * line.costoUnitario,0);
       let assignedTax = 0;
-      const items = lines.map((line,index) => { const impuesto = index === lines.length-1 ? money(number(p.impuesto ?? 0)-assignedTax) : money(number(p.impuesto ?? 0) * line.cantidad * line.costoUnitario / Math.max(totalBase,0.01)); assignedTax += impuesto; return { ...line, impuesto }; });
-      return procesarCompra({ proveedorId: p.proveedorId, almacenId, fecha: await businessDay(p.fecha), numeroFactura: p.numeroLocal ?? "", esCredito: p.esCredito ?? true, diasCredito: p.diasCredito ?? 30, items });
+      const explicitTax=lines.some(line=>line.impuesto!==undefined);
+      if(explicitTax&&(!lines.every(line=>line.impuesto!==undefined)||Math.abs(lines.reduce((sum,line)=>sum+(line.impuesto??0),0)-number(p.impuesto??0))>0.0001))throw new DesktopOperationError('El impuesto por producto no coincide con el total.','TAX_CONFLICT');
+      const items = lines.map((line,index) => { const impuesto = explicitTax?line.impuesto!:  index === lines.length-1 ? money(number(p.impuesto ?? 0)-assignedTax) : money(number(p.impuesto ?? 0) * line.cantidad * line.costoUnitario / Math.max(totalBase,0.01)); assignedTax += impuesto; return { ...line, impuesto }; });
+      return procesarCompra({ proveedorId: p.proveedorId, almacenId, fecha: p.fechaDocumento?z.string().regex(/^\d{4}-\d{2}-\d{2}$/).parse(p.fechaDocumento):await businessDay(p.fecha), numeroFactura: p.numeroFactura??p.numeroLocal??"", esCredito: p.esCredito ?? true, diasCredito: p.diasCredito ?? 30,cuentaFinancieraId:p.cuentaFinancieraId, items });
     }
     case "gasto": {
       const category = await tx.execute(sql`select id from categorias_gasto where empresa_id=${user.empresaId}::uuid and activa=true and nombre=${text(p.categoria)}`);

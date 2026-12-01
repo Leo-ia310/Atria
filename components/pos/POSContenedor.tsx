@@ -528,7 +528,6 @@ export function POSContenedor({
     }
     return coincidencias
       .sort(prioridadClickable)
-      .slice(0, 50)
       .map(({ producto }) => producto);
   }, [productos, busqueda]);
 
@@ -732,6 +731,7 @@ function posContenedorView({
   cajas,
   setCajaAbiertaLocal,
 }: POSContenedorViewProps) {
+  const [visibleProducts,setVisibleProducts]=useState(50);
   return (
     <div className="flex min-h-[100dvh] flex-col bg-[color:var(--color-neutral)] lg:h-[100dvh] lg:overflow-hidden">
       {cashSessionPicker}
@@ -928,7 +928,7 @@ function posContenedorView({
           <div className="border-b border-[color:var(--color-border)] bg-[color:var(--color-surface)] p-3">
             <div className="flex items-center justify-between gap-3">
               <div className="text-base font-semibold text-[color:var(--color-text-primary)]">Catálogo</div>
-              <span className="text-[12px] text-[color:var(--color-text-muted)]">{productosFiltrados.length} productos</span>
+              <span className="text-[12px] text-[color:var(--color-text-muted)]">{new Set(productosFiltrados.map(producto=>producto.id)).size} productos</span>
             </div>
             <div className="relative mt-3">
               <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[color:var(--color-text-muted)]" />
@@ -960,13 +960,14 @@ function posContenedorView({
               <div className="flex h-full items-center justify-center text-[color:var(--color-text-muted)]"><div className="text-center"><Search size={32} className="mx-auto mb-2 opacity-40" /><p className="text-small">{busqueda ? "No se encontraron productos" : "Busca o escanea un producto con codigo de barras o QR"}</p></div></div>
             ) : (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-                {productosFiltrados.map((p) => (
+                {productosFiltrados.slice(0,visibleProducts).map((p) => (
                   <button key={posProductKey(p)} type="button" onClick={() => agregarAlCarrito(p)} className="group flex min-h-28 flex-col items-start border border-[color:var(--color-border)] bg-[color:var(--color-surface)] p-3 text-left transition hover:border-[color:var(--color-primary)] hover:bg-[color:var(--color-surface-2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--color-primary)]">
                     <div className="text-[11px] font-mono text-[color:var(--color-text-muted)]">{p.sku}</div>
                     <div className="mt-2 line-clamp-2 text-small font-semibold leading-5 text-[color:var(--color-text-primary)]">{p.nombre}</div>
                     <div className="mt-auto pt-2 text-base font-semibold text-[color:var(--color-primary)]">{formatearMoneda(p.precio, pais)}</div>
                   </button>
                 ))}
+                {visibleProducts<productosFiltrados.length&&<button type="button" className="arca-btn arca-btn-secondary col-span-full" onClick={()=>setVisibleProducts(count=>count+50)}>Mostrar más ({Math.min(visibleProducts,productosFiltrados.length)} de {productosFiltrados.length} opciones)</button>}
               </div>
             )}
           </div>

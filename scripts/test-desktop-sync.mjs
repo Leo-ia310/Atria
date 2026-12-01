@@ -61,6 +61,7 @@ try {
   const op=(type,payload={},operation="create",entityId=randomUUID())=>({id:randomUUID(),idempotencyKey:randomUUID(),entityType:type,entityId,operation,payload,empresaId,sucursalId:branch,usuarioId:userId,dependsOn:[]});
   const open=op("sesion_caja",{cajaId:cash,fondoInicial:0});
   await applyDesktopOperation(user,device1,[branch],open);
+  if(process.argv.includes("--purchase-form-only")){const {checkPurchaseForm}=await import('./check-purchase-form.mjs');await checkPurchaseForm({db,s,sql,user,branch,warehouse,product,account,day,op,applyDesktopOperation,device1,device2});process.argv.push('--skip-normal-units');}
   if(process.argv.includes("--periods-only")){
     const {checkPeriodAutomation}=await import('./check-period-automation.mjs');await checkPeriodAutomation({db,s,sql,user,product,branch,warehouse,day,op,applyDesktopOperation,device1});process.argv.push('--skip-normal-units');
   }
