@@ -1,6 +1,6 @@
 "use server";
 
-import { executeBusinessAction } from "@/lib/business-action";
+import { executeBusinessAction,revalidateBusinessPath } from "@/lib/business-action";
 import { and, eq } from "drizzle-orm";
 import { dbConEmpresa } from "@/lib/db";
 import { periodosContables,configuraciones,auditoria } from "@/lib/db/schema";
@@ -21,7 +21,7 @@ export async function guardarAutomatizacionPeriodos(input:unknown){
       const valor={...parsed.data,desdeMes:(!previous?.cerrarAutomaticamente&&parsed.data.cerrarAutomaticamente)?`${fechaISOEnZona().slice(0,7)}-01`:previous?.desdeMes??`${fechaISOEnZona().slice(0,7)}-01`};
       await tx.insert(configuraciones).values({empresaId:user.empresaId,clave:PERIOD_AUTOMATION_KEY,valor}).onConflictDoUpdate({target:[configuraciones.empresaId,configuraciones.clave],set:{valor,actualizadoEn:new Date()}});
       await tx.insert(auditoria).values({empresaId:user.empresaId,usuarioId:user.id,accion:"periodo.configurar_automatizacion",tabla:"configuraciones",registroId:PERIOD_AUTOMATION_KEY,datosAntes:old?.valor,datosDespues:valor});
-    });return {ok:true as const};
+    });revalidateBusinessPath("/","layout");return {ok:true as const};
   });
 }
 
