@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { manualPaymentEvidenceSchema } from "../pos-payment";
 import { posMoney } from "../pos-money";
+import {paymentAmountSchema} from "../payment-amount";
 import { productUnitSnapshotSchema } from "../product-units";
 
 export const ventaItemSchema = z.object({
@@ -17,7 +18,7 @@ export const ventaItemSchema = z.object({
 
 export const ventaPagoSchema = manualPaymentEvidenceSchema.extend({
   formaPagoId: z.guid(),
-  monto: z.coerce.number().finite().positive().transform(posMoney).pipe(z.number().positive("El pago debe ser al menos de un centavo.")),
+  monto: paymentAmountSchema.pipe(z.number().positive("El pago debe ser al menos de un centavo.")),
   referencia: z.string().optional().or(z.literal("")),
 });
 

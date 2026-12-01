@@ -7,7 +7,7 @@ import type { Tx } from "./db";
 import type { SessionUser } from "./actions/session-helpers";
 import * as actions from "./actions/configuracion";
 import { crearCaja } from "./actions/caja";
-import { crearPeriodo, cerrarPeriodo, reabrirPeriodo } from "./actions/periodos";
+import { crearPeriodo, cerrarPeriodo, reabrirPeriodo,guardarAutomatizacionPeriodos } from "./actions/periodos";
 import { resolverTransferencia } from "./actions/transferencias";
 import * as productActions from "./actions/productos";
 import * as inventoryAi from "./actions/inventario-ia";
@@ -56,6 +56,7 @@ export async function executeDesktopSettings(tx:Tx,user:SessionUser,branches:str
       return productActions.registrarCompraRapidaInventarioPorLector(value);
     }
     case "resolverTransferencia":return resolverTransferencia(input());
+    case "guardarAutomatizacionPeriodos":return guardarAutomatizacionPeriodos(input());
     case "crearPeriodo":return crearPeriodo(input());
     case "cerrarPeriodo":return cerrarPeriodo(input());
     case "reabrirPeriodo":return reabrirPeriodo(input());

@@ -57,3 +57,21 @@
 @media(max-width:1100px){ .arca-document-editor .arca-commercial-line { grid-template-columns:repeat(4,minmax(0,1fr)); } .arca-commercial-line > span { grid-column:1/-1; } }
 @media(max-width:767px){ .arca-document-editor .arca-commercial-form { grid-template-columns:repeat(2,minmax(0,1fr)); } .arca-document-editor .arca-commercial-line { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:420px){ .arca-document-editor .arca-commercial-form { grid-template-columns:1fr; } }
+
+/* Listing and detail are separate screens; retain ARCA card borders and action spacing. */
+.arca-document-editor .arca-commercial-table { overflow-x:auto; border:1px solid var(--color-border); border-radius:12px; background:var(--color-surface); }
+.arca-commercial-table table { margin:0; }
+.arca-commercial-table tr:last-child td { border-bottom:0; }
+.arca-document-editor .arca-commercial-actions,
+.arca-document-editor .arca-commercial-detail > div:has(> button) { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+.arca-document-editor .arca-commercial-detail { padding:24px!important; border:1px solid var(--color-border)!important; border-radius:12px; background:var(--color-surface); }
+.arca-document-editor .arca-commercial-detail > p { margin:0; color:var(--color-text-secondary); }
+.arca-document-editor .arca-commercial-detail > div:has(> button) > label { display:flex; flex-direction:column; align-items:stretch; gap:6px; }
+.arca-document-editor .arca-commercial-toolbar { align-items:end; }
+.arca-document-editor .arca-commercial-toolbar > label { display:flex; flex-direction:column; align-items:stretch; gap:6px; }
+
+.arca-commercial-conditions { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:20px; padding:16px; background:var(--color-surface-2); border-radius:8px; }
+.arca-commercial-conditions dt { font-weight:600; margin-bottom:6px; }
+.arca-commercial-conditions dd { margin:0; color:var(--color-text-secondary); white-space:pre-wrap; }
+.arca-commercial-detail fieldset { display:flex; flex-wrap:wrap; align-items:end; gap:12px; }
+.arca-commercial-detail fieldset legend { padding:0 8px; font-weight:600; }

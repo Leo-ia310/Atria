@@ -1,4 +1,5 @@
 import { z } from "zod";
+import {paymentAmountSchema} from "../payment-amount";
 
 export const crearCajaSchema = z.object({
   nombre: z.string().min(2, "Nombre requerido").max(100),
@@ -8,13 +9,13 @@ export const crearCajaSchema = z.object({
 
 export const abrirSesionSchema = z.object({
   cajaId: z.guid("Selecciona una caja"),
-  montoInicial: z.coerce.number().min(0, "El monto inicial no puede ser negativo"),
+  montoInicial: paymentAmountSchema,
 });
 
 export const cerrarSesionSchema = z.object({
   attemptId:z.guid().optional(),
   sesionId: z.guid(),
-  montoFinalReal: z.coerce.number().min(0, "El monto no puede ser negativo"),
+  montoFinalReal: paymentAmountSchema,
   esperadoLocal: z.coerce.number().finite().optional(),
   notas: z.string().max(300).optional().or(z.literal("")),
 });

@@ -1,7 +1,6 @@
 "use client";
 
 import type { z } from "zod";
-import {PresentacionesProducto} from "./PresentacionesProducto";
 
 import { useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -58,7 +57,6 @@ export function ProductoForm({
   unidades,
   impuestos,
   codigosFiscales,
-  presentacionesHabilitadas=false,
 }: {
   presentacionesHabilitadas?:boolean;
   productoId?: string;
@@ -158,7 +156,6 @@ export function ProductoForm({
               options={unidades}
             />
           </div>
-          {presentacionesHabilitadas?<PresentacionesProducto controls={{Input,Select,Button}} baseCodigo={unidades.find(unit=>unit.value===watch("unidadBaseId"))?.codigo} precioBase={Number(watch("precioBase")||0)} values={watch("presentaciones")} onChange={values=>setValue("presentaciones",values,{shouldDirty:true,shouldValidate:true})}/>:<p className="text-sm text-[color:var(--color-text-muted)]">Las presentaciones requieren un servidor actualizado y la sincronización del catálogo.</p>}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <SelectConAgregar
               label="Categoría"

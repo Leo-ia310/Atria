@@ -56,6 +56,7 @@ export function documentEventDate(value: string) {
     : new Intl.DateTimeFormat("es-NI", {
         dateStyle: "short",
         timeStyle: "short",
+        hour12: true,
         timeZone: "America/Managua",
       }).format(date);
 }

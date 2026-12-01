@@ -2,6 +2,7 @@ export type LayoutNotificationCounts = {
   cxcVencidas: number;
   cxpVencidas: number;
   solicitudesPendientes: number;
+  periodNotice?:string;
 };
 export const layoutNotificationTag = (empresaId: string) =>
   `layout-notifications:${empresaId}`;
@@ -16,6 +17,7 @@ export function layoutNotificationItems(
   counts: LayoutNotificationCounts,
 ): LayoutNotificationItem[] {
   const items: LayoutNotificationItem[] = [];
+  if(counts.periodNotice)items.push({id:"periodo-fin-mes",titulo:"Cierre contable del mes",detalle:counts.periodNotice,href:"/contabilidad/periodos",tono:"warning"});
   if (counts.cxcVencidas > 0)
     items.push({
       id: "cxc-vencidas",

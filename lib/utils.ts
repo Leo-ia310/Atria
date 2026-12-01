@@ -71,7 +71,7 @@ export function formatearFechaHora(
         year: "numeric",
         hour: "2-digit",
         minute: "2-digit",
-        hour12: false,
+        hour12: true,
       }).format(d);
     } catch {
       return formatearFechaHora(d, _pais, DEFAULT_TIME_ZONE);
@@ -79,9 +79,7 @@ export function formatearFechaHora(
   }
 
   const fechaStr = formatearFecha(d);
-  const hh = String(d.getHours()).padStart(2, "0");
-  const mi = String(d.getMinutes()).padStart(2, "0");
-  return `${fechaStr} ${hh}:${mi}`;
+  return `${fechaStr} ${d.toLocaleTimeString("es-NI",{hour:"2-digit",minute:"2-digit",hour12:true})}`;
 }
 
 export function slugify(texto: string): string {

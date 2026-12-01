@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, useRef } from "react";
 import type { ManualPaymentEvidence } from "@/lib/pos-payment";
-import { posMoney as dineroPos } from "@/lib/pos-money";
+import { posMoney as dineroPos, parsePaymentInput } from "@/lib/pos-money";
 import { Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -73,7 +73,7 @@ export function ModalPago({
   void carrito; // referenciado para tipo
 
   const montoEfectivoRaw =
-    montoEfectivoStr.trim() === "" ? totalCobro : parseFloat(montoEfectivoStr);
+    montoEfectivoStr.trim() === "" ? totalCobro : Number(montoEfectivoStr.replace(",","."));
   const montoEfectivo = dineroPos(Number.isFinite(montoEfectivoRaw) ? montoEfectivoRaw : 0);
   const cambio = Math.max(0, dineroPos(montoEfectivo - totalCobro));
 
@@ -101,6 +101,10 @@ export function ModalPago({
     if (modo === "contado") {
       // El cobro con tarjeta se confirma con "Pago aprobado" en el datáfono, no aquí.
       if (esTarjeta) return;
+      if (formaUnica === efectivo?.id && montoEfectivoStr.trim()) {
+        try { if (parsePaymentInput(montoEfectivoStr) < totalCobro) {setErrorPago("El efectivo recibido no cubre el total.");return;} }
+        catch(error) {setErrorPago((error as Error).message);return;}
+      }
       const seleccionada = formasPago.find((forma)=>forma.id===formaUnica);
       const transferencia=seleccionada&&["TRA","TRANSFERENCIA"].includes(seleccionada.codigo);
       if(transferencia&&!cliente?.id){setErrorPago("Selecciona un cliente para registrar la transferencia pendiente.");return;}
@@ -126,7 +130,9 @@ export function ModalPago({
     } else if (modo === "mixto") {
       const pagos: Array<{formaPagoId:string;monto:number;referencia?:string}&ManualPaymentEvidence> = [];
       for (const [id, monto] of Object.entries(montoMixto)) {
-        const montoPago = dineroPos(parseFloat(monto) || 0);
+        let montoPago=0;
+        try { montoPago=monto.trim()?parsePaymentInput(monto):0; }
+        catch(error) {setErrorPago((error as Error).message);return;}
         if (montoPago > 0) {
           const forma = formasPago.find((row)=>row.id===id);
           if (!forma || forma.codigo==="CRE") {setErrorPago("Forma de pago no válida.");return;}
@@ -166,6 +172,7 @@ export function ModalPago({
     formasPago,
     modo,
     montoEfectivo,
+    montoEfectivoStr,
     montoMixto,
     enviar,
     procesando,
@@ -251,7 +258,7 @@ export function ModalPago({
                   placeholder={totalCobro.toFixed(2)}
                   value={montoEfectivoStr}
                   onChange={(e) =>
-                    setMontoEfectivoStr(e.target.value.replace(/[^0-9.]/g, ""))
+                    setMontoEfectivoStr(e.target.value)
                   }
                   onFocus={(e) => e.target.select()}
                 />

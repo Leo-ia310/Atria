@@ -22,6 +22,9 @@ import { filtrarCommandItems } from "@/components/layout/nav-items";
 import { getSucursalScope, selectedSucursalIds } from "@/lib/sucursal-scope";
 import { getEmpresaMetadata } from "@/lib/tenant-data";
 import { getLayoutNotificationCounts } from "@/lib/layout-notifications";
+import {getPeriodAutomation} from "@/lib/period-automation";
+import {periodAutomationNotice} from "@/lib/period-automation-policy";
+import {fechaISOEnZona} from "@/lib/dates";
 import { dbConEmpresa } from "@/lib/db";
 import { usuarioOnboardingModulos, usuarios } from "@/lib/db/schema";
 
@@ -140,7 +143,8 @@ export default async function AppLayout({
     puedeVerRrhh,
   );
 
-  const notificaciones=layoutNotificationItems({cxcVencidas:nCxc,cxpVencidas:nCxp,solicitudesPendientes:nSol});
+  const periodNotice=puedeAccederModulo(access,"contabilidad")?periodAutomationNotice(await getPeriodAutomation(user.empresaId),fechaISOEnZona()):undefined;
+  const notificaciones=layoutNotificationItems({cxcVencidas:nCxc,cxpVencidas:nCxp,solicitudesPendientes:nSol,periodNotice});
 
   return (
     <SessionProvider>

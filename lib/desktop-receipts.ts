@@ -11,6 +11,7 @@ export function receiptPolicy(type:string,payload:Record<string,unknown>={}):Pol
   type=productUnitOperationType(type);
   const policies:Record<string,Policy>={venta:{modulo:'pos',permisos:'ventas.crear'},compra:{modulo:'compras',permisos:'compras.crear'},proveedor:{modulo:'compras',permisos:'compras.crear'},cliente:{modulo:'clientes',permisos:['ventas.crear','ventas.ver']},producto:{modulo:'inventario',permisos:'inventario.ajustar'},movimiento_inventario:{modulo:'inventario',permisos:'inventario.ajustar'},sesion_caja:{modulo:'caja',permisos:'ventas.crear'},caja_movimiento:{modulo:'caja',permisos:'ventas.crear'},abono_cliente:{modulo:'cxc',permisos:['ventas.crear','ventas.ver']},pago_proveedor:{modulo:'cxp',permisos:'compras.crear'},gasto:{modulo:'tesoreria',permisos:'tesoreria.ver'},rrhh_command:{modulo:'rrhh',soloAdmin:true}};
   if(type==='settings_command'){
+    if(payload.action==='guardarAutomatizacionPeriodos')return {modulo:'contabilidad',permisos:'contabilidad.cerrar_periodo'};
     if(['crearGastoTesoreria','actualizarGastoRecurrente'].includes(String(payload.action)))return {modulo:'tesoreria',permisos:'tesoreria.ver'};
     if(['crearProveedor','actualizarProveedor'].includes(String(payload.action)))return policies.proveedor;
     if(['crearProducto','actualizarProducto'].includes(String(payload.action)))return policies.producto;

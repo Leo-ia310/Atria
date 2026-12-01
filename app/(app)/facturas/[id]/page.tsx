@@ -1,6 +1,4 @@
-import {WebReceivables} from '@/components/commercial/WebReceivables';
 import Link from "next/link";
-import {WebInvoiceDocument} from "@/components/commercial/WebInvoiceDocument";
 import {requireModulo} from "@/lib/server-access";
 import {getSucursalScope} from "@/lib/sucursal-scope";
 import { notFound } from "next/navigation";
@@ -114,8 +112,6 @@ export default async function FacturaDetallePage({
         </CardBody>
       </Card>
       <FacturaDetalleVista data={recibo} />
-      <WebReceivables contextId={`${user.empresaId}:${user.id}`} branches={[{id:venta.sucursalId,nombre:"Sucursal de la venta"}]} saleId={venta.id}/>
-      <WebInvoiceDocument contextId={`${user.empresaId}:${user.id}`} branch={venta.sucursalId} id={factura.id}/>
     </div>
   );
 }

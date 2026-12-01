@@ -3,10 +3,27 @@
 import { executeBusinessAction } from "@/lib/business-action";
 import { and, eq } from "drizzle-orm";
 import { dbConEmpresa } from "@/lib/db";
-import { periodosContables } from "@/lib/db/schema";
+import { periodosContables,configuraciones,auditoria } from "@/lib/db/schema";
+import {PERIOD_AUTOMATION_KEY,periodAutomationSchema} from "../period-automation-policy";
+import {fechaISOEnZona} from "../dates";
 import { requireSession } from "./session-helpers";
 import { crearPeriodoSchema, periodoIdSchema } from "@/lib/validations/periodos";
 import { validarAccion } from "@/lib/server-access";
+
+export async function guardarAutomatizacionPeriodos(input:unknown){
+  const user=await requireSession();
+  return executeBusinessAction(user,async()=>{
+    const access=await validarAccion(user,{modulo:"contabilidad",permisos:"contabilidad.cerrar_periodo"});if(!access.ok)return access;
+    const parsed=periodAutomationSchema.safeParse(input);if(!parsed.success)return {ok:false as const,error:"Revisa los días de aviso y de gracia."};
+    await dbConEmpresa(user.empresaId,async tx=>{
+      const [old]=await tx.select().from(configuraciones).where(and(eq(configuraciones.empresaId,user.empresaId),eq(configuraciones.clave,PERIOD_AUTOMATION_KEY))).for("update");
+      const previous=old?.valor as Record<string,unknown>|undefined;
+      const valor={...parsed.data,desdeMes:(!previous?.cerrarAutomaticamente&&parsed.data.cerrarAutomaticamente)?`${fechaISOEnZona().slice(0,7)}-01`:previous?.desdeMes??`${fechaISOEnZona().slice(0,7)}-01`};
+      await tx.insert(configuraciones).values({empresaId:user.empresaId,clave:PERIOD_AUTOMATION_KEY,valor}).onConflictDoUpdate({target:[configuraciones.empresaId,configuraciones.clave],set:{valor,actualizadoEn:new Date()}});
+      await tx.insert(auditoria).values({empresaId:user.empresaId,usuarioId:user.id,accion:"periodo.configurar_automatizacion",tabla:"configuraciones",registroId:PERIOD_AUTOMATION_KEY,datosAntes:old?.valor,datosDespues:valor});
+    });return {ok:true as const};
+  });
+}
 
 function fechasPeriodo(anio: number, mes: number): { fechaInicio: string; fechaFin: string } {
   // UTC to avoid timezone-shifted days

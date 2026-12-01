@@ -1,7 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "npm run build",
-  "regions": ["pdx1"],
+  "regions": [
+    "pdx1"
+  ],
   "crons": [
     {
       "path": "/api/cron/gastos-recurrentes",
@@ -10,6 +12,10 @@
     {
       "path": "/api/cron/expirar-suscripciones",
       "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/periodos",
+      "schedule": "0 11 * * *"
     }
   ]
 }

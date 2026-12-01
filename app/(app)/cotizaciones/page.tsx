@@ -2,7 +2,8 @@ import { sql } from "drizzle-orm";
 import { dbConEmpresa } from "@/lib/db";
 import { requireSession } from "@/lib/actions/session-helpers";
 import { WebCommercial } from "@/components/commercial/WebCommercial";
-export default async function Page() {
+export default async function Page({params,searchParams}:{params?:Promise<{id:string}>;searchParams?:Promise<{sucursal?:string}>}) {
+  const detail=await params, query=await searchParams;
   const user = await requireSession();
   const rows = await dbConEmpresa(user.empresaId, (tx) =>
     tx.execute(
@@ -11,6 +12,7 @@ export default async function Page() {
   );
   return (
     <WebCommercial
+      detailId={detail?.id} initialBranch={query?.sucursal}
       contextId={`${user.empresaId}:${user.id}`}
       kind="cotizacion"
       branches={rows as unknown as Array<{ id: string; nombre: string }>}

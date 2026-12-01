@@ -1,4 +1,5 @@
 import Link from "next/link";
+import {inventoryStockQuery} from "@/lib/inventory-stock-query";
 import { Package, Plus } from "lucide-react";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -57,22 +58,7 @@ export default async function InventarioPage() {
   const sucursalIds = selectedSucursalIds(scope);
 
   const [stockRows, almacenEntradaRows, productosLector, advertencias] = await Promise.all([
-    db
-      .select({
-        productoId: existencias.productoId,
-        existencia: sql<string>`COALESCE(SUM(${existencias.cantidad}), 0)`,
-      })
-      .from(existencias)
-      .innerJoin(almacenes, eq(almacenes.id, existencias.almacenId))
-      .where(
-        and(
-          eq(existencias.empresaId, user.empresaId),
-          eq(almacenes.empresaId, user.empresaId),
-          eq(almacenes.activo, true),
-          sucursalIds ? inArray(almacenes.sucursalId, sucursalIds) : undefined,
-        ),
-      )
-      .groupBy(existencias.productoId),
+    inventoryStockQuery(db,user.empresaId,sucursalIds),
     db
       .select({ id: almacenes.id, nombre: almacenes.nombre })
       .from(almacenes)
@@ -287,7 +273,7 @@ export default async function InventarioPage() {
           />
         </div>
       ) : (
-        <InventarioBuscador filas={filas} pais={empresa?.pais ?? "NI"} />
+        <InventarioBuscador contextId={`inventory:${user.empresaId}:${user.id}:${sucursalIds?.join(",")??"all"}`} filas={filas} pais={empresa?.pais ?? "NI"} />
       )}
     </div>
   );

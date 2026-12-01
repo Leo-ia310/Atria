@@ -1,3 +1,6 @@
+"use client";
+import {useEffect,useRef,useState} from "react";
+import {useRouter} from "next/navigation";
 import Link from "next/link";
 import { Search, SlidersHorizontal } from "lucide-react";
 import {
@@ -17,9 +20,13 @@ export function FiltrosListado({
   path: string;
   value: ListFilters;
 }) {
+  const router=useRouter(),formRef=useRef<HTMLFormElement>(null);
+  const [query,setQuery]=useState(value.q);
+  const navigate=()=>{const params=new URLSearchParams();if(formRef.current)for(const [key,val] of new FormData(formRef.current))if(String(val).trim())params.set(key,String(val));router.replace(path+(params.size?'?'+params:''),{scroll:false});};
+  useEffect(()=>{if(query===value.q)return;const timer=setTimeout(navigate,350);return()=>clearTimeout(timer);},[query]);
   const active = hasListFilters({ ...value, q: "" });
   return (
-    <form method="get" action={path} className="arca-card mb-4 p-4">
+    <form ref={formRef} onSubmit={e=>{e.preventDefault();navigate();}} className="arca-card mb-4 p-4">
       <div className="flex flex-wrap items-end gap-3">
         <label className="min-w-0 flex-1 text-label" htmlFor={`${kind}-q`}>
           Buscar
@@ -33,7 +40,7 @@ export function FiltrosListado({
               id={`${kind}-q`}
               name="q"
               type="search"
-              defaultValue={value.q}
+              value={query} onChange={e=>setQuery(e.target.value)}
               maxLength={160}
               placeholder={
                 kind === "compras"
@@ -45,21 +52,12 @@ export function FiltrosListado({
             />
           </div>
         </label>
-        <button type="submit" className="arca-btn arca-btn-primary">
-          Buscar
-        </button>
-        {hasListFilters(value) && (
-          <Link href={path} className="arca-btn arca-btn-secondary">
-            Limpiar
-          </Link>
-        )}
-      </div>
-      <details className="mt-3" open={active || undefined}>
+      <details className="relative shrink-0">
         <summary className="inline-flex cursor-pointer list-none items-center gap-2 rounded-md border border-[color:var(--color-border)] px-3 py-2 text-small">
           <SlidersHorizontal size={15} />
           Filtros{active ? " · activos" : ""}
         </summary>
-        <div className="mt-3 flex flex-wrap items-end gap-3">
+        <div className="absolute right-0 top-full z-40 mt-2 flex w-[min(40rem,calc(100vw-2rem))] flex-wrap items-end gap-4 rounded-xl border border-[color:var(--color-border)] bg-[color:var(--color-surface)] p-5 shadow-xl">
           {kind === "clientes" && (
             <label className="text-label">
               Tipo de cliente
@@ -153,11 +151,13 @@ export function FiltrosListado({
               </label>
             </>
           )}
+          <Link href={path} className="arca-btn arca-btn-secondary" onClick={()=>{setQuery("");formRef.current?.querySelectorAll<HTMLInputElement|HTMLSelectElement>("input,select").forEach(field=>field.value="");}}>Limpiar filtros</Link>
           <button type="submit" className="arca-btn arca-btn-primary">
             Aplicar filtros
           </button>
         </div>
       </details>
+      </div>
     </form>
   );
 }

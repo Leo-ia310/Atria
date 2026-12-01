@@ -1,4 +1,5 @@
 "use client";
+import {useRouter} from "next/navigation";
 import {webDocumentCommand} from './WebDocuments';
 import { CommercialWorkspace } from "./CommercialWorkspace";
 import type {
@@ -24,14 +25,18 @@ export function WebCommercial({
   profileOnly=false,
   branches,
   contextId,
+  detailId,initialBranch,
 }: {
+  detailId?:string;initialBranch?:string;
   profileOnly?:boolean;
   contextId: string;
   kind: CommercialKind;
   branches: Array<{ id: string; nombre: string }>;
 }) {
+  const router=useRouter(),path=kind==="cotizacion"?"/cotizaciones":"/proformas";
   return (
     <CommercialWorkspace
+      detailId={detailId} initialBranch={initialBranch} onNavigate={(id,branch)=>router.push(id?`${path}/${id}?sucursal=${branch}`:path)}
       key={contextId+kind}
       profileOnly={profileOnly}
       contextId={contextId}

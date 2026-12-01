@@ -1,4 +1,9 @@
 /** POS settlement uses cents; unit prices, quantities and inventory costs retain their precision. */
+export function parsePaymentInput(value: string): number {
+  if (!/^\d+(?:[.,]\d{1,2})?$/.test(value.trim())) throw new Error("Escribe un importe con un máximo de dos decimales.");
+  return posMoney(Number(value.trim().replace(",", ".")));
+}
+
 export function posMoney(value: number): number {
   if (!Number.isFinite(value)) throw new Error("Importe no válido.");
   const cents = Math.round((value + Math.sign(value) * Number.EPSILON * Math.max(1, Math.abs(value))) * 100);

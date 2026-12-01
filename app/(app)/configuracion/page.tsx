@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardBody } from "@/components/ui/Card";
 
 const MODULOS = [
+  {href:"/configuracion/periodos",icon:Receipt,titulo:"Períodos contables",descripcion:"Apertura, cierre y avisos mensuales"},
   { href: "/documentos", icon: Receipt, titulo: "Documentos internos", descripcion: "Diseño de comprobantes y plantillas" },
   { href: "/configuracion/perfil-documental", icon: Receipt, titulo: "Perfil documental", descripcion: "Identificación y perfil del negocio" },
   { href: "/configuracion/empresa", icon: BriefcaseBusiness, titulo: "Empresa", descripcion: "Giro del negocio y datos generales" },

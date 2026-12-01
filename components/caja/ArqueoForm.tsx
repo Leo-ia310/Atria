@@ -1,4 +1,5 @@
 "use client";
+import {parsePaymentInput} from "../../lib/pos-money";
 
 import {CASH_CLOSE_NOTICE} from "../../lib/cash-core";
 import { useState } from "react";
@@ -29,15 +30,16 @@ function ArqueoFormInner({
   const router = useRouter();
   const { mostrar } = useToast();
   const [enviando, setEnviando] = useState(false);
-  const [montoReal, setMontoReal] = useState<number | "">(() => montoEsperado);
+  const [montoReal, setMontoReal] = useState(String(montoEsperado));
   const [notas, setNotas] = useState("");
 
-  const montoNum = typeof montoReal === "number" ? montoReal : 0;
+  const montoNum = Number(montoReal)||0;
   const diferencia = montoNum - montoEsperado;
   const tieneError = diferencia < 0;
   const tieneSobrante = diferencia > 0.0001;
 
   async function enviar() {
+    try{parsePaymentInput(montoReal);}catch(error){mostrar("error",(error as Error).message);return;}
     setEnviando(true);
     const res = await cerrarSesion({
       sesionId,
@@ -76,7 +78,7 @@ function ArqueoFormInner({
             step="0.01"
             min="0"
             value={montoReal}
-            onChange={(e) => setMontoReal(parseFloat(e.target.value) || 0)}
+            onChange={(e) => setMontoReal(e.target.value)}
           />
           {(tieneError || tieneSobrante) && (
             <p

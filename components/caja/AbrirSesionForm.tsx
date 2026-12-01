@@ -1,4 +1,5 @@
 "use client";
+import {parsePaymentInput} from "../../lib/pos-money";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -24,11 +25,12 @@ export function AbrirSesionForm({
   const { mostrar } = useToast();
   const [enviando, setEnviando] = useState(false);
   const [cajaId, setCajaId] = useState(cajas[0]?.value ?? "");
-  const [montoInicial, setMontoInicial] = useState<number | "">(0);
+  const [montoInicial, setMontoInicial] = useState(String(0));
 
-  const montoNum = typeof montoInicial === "number" ? montoInicial : 0;
+  const montoNum = Number(montoInicial)||0;
 
   async function enviar() {
+    try{parsePaymentInput(montoInicial);}catch(error){mostrar("error",(error as Error).message);return;}
     setEnviando(true);
     const res = await abrirSesion({ cajaId, montoInicial: montoNum });
     setEnviando(false);
@@ -57,7 +59,7 @@ export function AbrirSesionForm({
             step="0.01"
             min="0"
             value={montoInicial}
-            onChange={(e) => setMontoInicial(parseFloat(e.target.value) || 0)}
+            onChange={(e) => setMontoInicial(e.target.value)}
           />
           {montoNum > 0 && (
             <p className="mt-1 text-[12px] text-[color:var(--color-text-muted)]">

@@ -50,6 +50,7 @@ export function NuevaCompraForm({
   const router = useRouter();
   const { mostrar } = useToast();
   const [enviando, setEnviando] = useState(false);
+  const [aplicaImpuesto,setAplicaImpuesto]=useState(true);
 
   const [proveedorId, setProveedorId] = useState(proveedores[0]?.value ?? "");
   const [almacenId, setAlmacenId] = useState(almacenes[0]?.value ?? "");
@@ -59,6 +60,7 @@ export function NuevaCompraForm({
   const [diasCredito, setDiasCredito] = useState(proveedores[0]?.diasCredito ?? 0);
   const [cuentaFinId, setCuentaFinId] = useState(cuentasFinancieras[0]?.id ?? "");
   const [lineas, setLineas] = useState<Linea[]>([]);
+  const [quantityText,setQuantityText]=useState<Record<string,string>>({});
   const [busqueda, setBusqueda] = useState("");
   const [lineaAReemplazar, setLineaAReemplazar] = useState<string | null>(null);
   const buscadorRef = useRef<HTMLInputElement>(null);
@@ -132,12 +134,13 @@ export function NuevaCompraForm({
   }
 
   const subtotal = lineas.reduce((acc, l) => acc + l.cantidad * l.costoUnitario, 0);
-  const impuesto = lineas.reduce((acc, l) => acc + l.impuesto, 0);
+  const impuesto = aplicaImpuesto?lineas.reduce((acc, l) => acc + l.impuesto, 0):0;
   const total = subtotal + impuesto;
 
   const submitPurchase = useWebAttempt(lineas.some(line=>line.presentacionId)?procesarCompraConPresentaciones:procesarCompra,'compra');
 
   async function enviar() {
+    if(lineas.some(linea=>!/^\d+$/.test(quantityText[linea.id]??String(linea.cantidad))||!Number.isInteger(linea.cantidad)||linea.cantidad<=0)){mostrar("error","Las cantidades de compra deben ser números enteros positivos.");return;}
     if (lineas.length === 0) {
       mostrar("warning", "Agrega al menos un producto");
       return;
@@ -156,7 +159,7 @@ export function NuevaCompraForm({
           productoId: l.productoId,presentacionId:l.presentacionId,presentacionVersion:l.presentacionVersion,
           cantidad: l.cantidad,
           costoUnitario: l.costoUnitario,
-          impuesto: l.impuesto,
+          impuesto: aplicaImpuesto?l.impuesto:0,
         })),
       });
       if (!res.ok) {
@@ -178,6 +181,7 @@ export function NuevaCompraForm({
       <Card>
         <CardHeader title="Datos de la compra" />
         <CardBody className="space-y-4">
+          <label className="flex items-center gap-2 text-small"><input type="checkbox" checked={aplicaImpuesto} onChange={e=>setAplicaImpuesto(e.target.checked)}/>Aplica impuesto</label>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Select
               label="Proveedor"
@@ -301,7 +305,7 @@ export function NuevaCompraForm({
               Aún no hay productos. Busca arriba para agregar.
             </p>
           ) : (
-            <LineasCompraTable
+            <LineasCompraTable aplicaImpuesto={aplicaImpuesto} quantityText={quantityText} onQuantityText={(id,value)=>setQuantityText(current=>({...current,[id]:value}))}
               lineas={lineas}
               productos={productos}
               pais={pais}
@@ -341,6 +345,8 @@ export function NuevaCompraForm({
 }
 
 function LineasCompraTable({
+  quantityText,onQuantityText,
+  aplicaImpuesto,
   lineas,
   productos,
   pais,
@@ -348,6 +354,8 @@ function LineasCompraTable({
   onActualizar,
   onQuitar,
 }: {
+  quantityText:Record<string,string>;onQuantityText:(id:string,value:string)=>void;
+  aplicaImpuesto:boolean;
   lineas: Linea[];
   productos: ProductoOpcion[];
   pais: PaisCodigo;
@@ -396,14 +404,15 @@ function LineasCompraTable({
                 <td className="px-2 py-1">
                   <input
                     type="number"
-                    step="0.01"
+                    step="1"
                     aria-label={`Cantidad de ${productoNombre}`}
-                    value={linea.cantidad}
-                    onChange={(event) =>
+                    value={quantityText[linea.id]??linea.cantidad}
+                    onChange={(event) => {
+                      onQuantityText(linea.id,event.target.value);
                       onActualizar(linea.id, {
                         cantidad: parseFloat(event.target.value) || 0,
-                      })
-                    }
+                      });
+                    }}
                     className="arca-input w-20 text-right"
                   />
                 </td>
@@ -422,7 +431,7 @@ function LineasCompraTable({
                   />
                 </td>
                 <td className="px-2 py-2 text-right text-[color:var(--color-text-muted)]">
-                  {formatearMoneda(linea.impuesto, pais)}
+                  {formatearMoneda(aplicaImpuesto?linea.impuesto:0, pais)}
                 </td>
                 <td className="px-2 py-2 text-right font-medium">
                   {formatearMoneda(linea.cantidad * linea.costoUnitario, pais)}

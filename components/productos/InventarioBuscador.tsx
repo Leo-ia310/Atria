@@ -1,7 +1,8 @@
 "use client";
 
 import {FiltrosInventario,emptyInventoryRanges,matchesInventoryRanges} from "./FiltrosInventario";
-import { useMemo, useRef, useState } from "react";
+import {useSessionFilters} from "../../lib/use-session-filters";
+import { useMemo, useRef } from "react";
 import Link from "next/link";
 import { Barcode, Package, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
@@ -37,13 +38,15 @@ function contieneTexto(texto: string, busqueda: string) {
 export function InventarioBuscador({
   filas,
   pais,
+  contextId="inventory-test",
 }: {
   filas: FilaInventario[];
   pais: PaisCodigo;
+  contextId?:string;
 }) {
-  const [ranges,setRanges]=useState(emptyInventoryRanges);
-  const [query, setQuery] = useState("");
-  const [modoBarras, setModoBarras] = useState(false);
+  const [ranges,setRanges]=useSessionFilters(`${contextId}:ranges`,emptyInventoryRanges);
+  const [query, setQuery] = useSessionFilters(`${contextId}:query`,"");
+  const [modoBarras, setModoBarras] = useSessionFilters(`${contextId}:barcode`,false);
   const searchRef=useRef<HTMLInputElement>(null);
 
   const filtradas = useMemo(() => {

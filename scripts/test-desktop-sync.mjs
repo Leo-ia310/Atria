@@ -61,6 +61,9 @@ try {
   const op=(type,payload={},operation="create",entityId=randomUUID())=>({id:randomUUID(),idempotencyKey:randomUUID(),entityType:type,entityId,operation,payload,empresaId,sucursalId:branch,usuarioId:userId,dependsOn:[]});
   const open=op("sesion_caja",{cajaId:cash,fondoInicial:0});
   await applyDesktopOperation(user,device1,[branch],open);
+  if(process.argv.includes("--periods-only")){
+    const {checkPeriodAutomation}=await import('./check-period-automation.mjs');await checkPeriodAutomation({db,s,sql,user,product,branch,warehouse,day,op,applyDesktopOperation,device1});process.argv.push('--skip-normal-units');
+  }
   if(process.argv.includes("--units-only")){
     const {checkProductUnits}=await import('./check-product-units.mjs');
     await checkProductUnits({db,s,sql,user,branch,warehouse,product,method,day,op,applyDesktopOperation,device1,device2});
@@ -155,7 +158,7 @@ try {
   assert.equal(Number(collectionResult.saldo),5);assert.equal(collectionResult.n,1);
   const supplier=op("proveedor",{razonSocial:"Proveedor prueba",nombre:"Proveedor prueba",identificacionFiscal:"QA-SUP",diasCredito:30});
   await applyDesktopOperation(user,device1,[branch],supplier);
-  const purchase=op("compra",{proveedorId:supplier.entityId,almacenId:warehouse,fecha:day.slice(0,7)+"-01T00:00:00.000Z",esCredito:true,diasCredito:30,impuesto:0,lines:[{productoId:product,cantidad:1,costoUnitario:4}]});
+  const purchase=op("compra",{proveedorId:supplier.entityId,almacenId:warehouse,fecha:day.slice(0,7)+"-01T12:00:00.000Z",esCredito:true,diasCredito:30,impuesto:0,lines:[{productoId:product,cantidad:1,costoUnitario:4}]});
   await applyDesktopOperation(user,device1,[branch],purchase);
   const [payable]=await db.execute(sql`select id from cuentas_por_pagar where compra_id=${purchase.entityId}::uuid`);
   assert.ok(payable);

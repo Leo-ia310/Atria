@@ -1,4 +1,5 @@
 import { CashSessionError } from "./cash-service";
+import {fechaISOEnZona} from "./dates";
 import {productUnitOperationType} from "./product-units";
 import {bindDesktopReceipt} from './desktop-receipt-core';
 import {recoverDesktopReceipt,receiptPolicy} from './desktop-receipts';
@@ -49,6 +50,11 @@ export function operationPriority(op: DesktopOperation): number {
 }
 
 async function dispatch(tx: Tx, user: SessionUser, original: DesktopOperation, branches: string[]): Promise<{ ok: boolean; error?: string;code?:string }> {
+  const businessDay=async(value:unknown)=>{
+    const raw=text(value);if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return raw;
+    const [company]=await tx.execute(sql`select zona_horaria from empresas where id=${user.empresaId}::uuid`);
+    return fechaISOEnZona(new Date(raw),String(company?.zona_horaria||"America/Managua"));
+  };
   // Persist the protocol-specific type: an older Cloud must reject it before applying stock.
   const op={...original,entityType:productUnitOperationType(original.entityType)};
   const p = op.payload;
@@ -148,22 +154,22 @@ async function dispatch(tx: Tx, user: SessionUser, original: DesktopOperation, b
       const totalBase = lines.reduce((sum,line) => sum + line.cantidad * line.costoUnitario,0);
       let assignedTax = 0;
       const items = lines.map((line,index) => { const impuesto = index === lines.length-1 ? money(number(p.impuesto ?? 0)-assignedTax) : money(number(p.impuesto ?? 0) * line.cantidad * line.costoUnitario / Math.max(totalBase,0.01)); assignedTax += impuesto; return { ...line, impuesto }; });
-      return procesarCompra({ proveedorId: p.proveedorId, almacenId, fecha: text(p.fecha).slice(0,10), numeroFactura: p.numeroLocal ?? "", esCredito: p.esCredito ?? true, diasCredito: p.diasCredito ?? 30, items });
+      return procesarCompra({ proveedorId: p.proveedorId, almacenId, fecha: await businessDay(p.fecha), numeroFactura: p.numeroLocal ?? "", esCredito: p.esCredito ?? true, diasCredito: p.diasCredito ?? 30, items });
     }
     case "gasto": {
       const category = await tx.execute(sql`select id from categorias_gasto where empresa_id=${user.empresaId}::uuid and activa=true and nombre=${text(p.categoria)}`);
       if (category.length !== 1) throw new DesktopOperationError("Selecciona una categoría de gasto del servidor.", "CATEGORY_CONFLICT");
-      return crearGasto({sesionCajaId:p.sesionCajaId?uuid.parse(p.sesionCajaId):undefined, categoriaId: category[0].id, cuentaFinancieraId: p.cuentaId, fecha: text(p.fecha).slice(0,10), descripcion: p.descripcion, subtotal: p.monto, impuesto: 0 });
+      return crearGasto({sesionCajaId:p.sesionCajaId?uuid.parse(p.sesionCajaId):undefined, categoriaId: category[0].id, cuentaFinancieraId: p.cuentaId, fecha: await businessDay(p.fecha), descripcion: p.descripcion, subtotal: p.monto, impuesto: 0 });
     }
     case "abono_cliente": {
       const [method] = await tx.execute(sql`select codigo from formas_pago where id=${uuid.parse(p.formaPagoId)}::uuid and empresa_id=${user.empresaId}::uuid and activa=true`);
       if (method?.codigo !== "EFE") throw new DesktopOperationError("El cobro requiere una forma de efectivo autorizada.", "PAYMENT_VERIFICATION_REQUIRED");
-      return registrarAbono({ ...p, fecha: text(p.fecha).slice(0,10) });
+      return registrarAbono({ ...p, fecha: await businessDay(p.fecha) });
     }
     case "pago_proveedor": {
       const [account] = await tx.execute(sql`select tipo from cuentas_financieras where id=${uuid.parse(p.cuentaFinancieraId)}::uuid and empresa_id=${user.empresaId}::uuid and activa=true`);
       if (account?.tipo !== "caja") throw new DesktopOperationError("Este pago requiere conexión y verificación bancaria.", "PAYMENT_VERIFICATION_REQUIRED");
-      return registrarPago({ ...p, fecha: text(p.fecha).slice(0,10) });
+      return registrarPago({ ...p, fecha: await businessDay(p.fecha) });
     }
   }
   throw new DesktopOperationError("La operación requiere una versión compatible de ARCA.", "UNSUPPORTED_OPERATION");

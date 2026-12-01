@@ -1,4 +1,5 @@
 "use client";
+import {parsePaymentInput} from "../../lib/pos-money";
 
 import {TurnoEfectivoSelector} from "../caja/TurnoEfectivoSelector";
 import { useState } from "react";
@@ -33,14 +34,15 @@ export function PagoForm({
 
   const [cuentaFinancieraId, setCuentaFinancieraId] = useState(cuentasFinancieras[0]?.value ?? "");
   const [fecha, setFecha] = useState(() => fechaISOEnZona());
-  const [monto, setMonto] = useState<number | "">(saldoPendiente);
+  const [monto, setMonto] = useState(String(saldoPendiente));
   const [referencia, setReferencia] = useState("");
   const [notas, setNotas] = useState("");
 
-  const montoNum = typeof monto === "number" ? monto : 0;
+  const montoNum = Number(monto)||0;
   const excedeSaldo = montoNum > saldoPendiente + 0.0001;
 
   async function enviar() {
+    try{parsePaymentInput(monto);}catch(error){mostrar("error",(error as Error).message);return;}
     if (!montoNum || montoNum <= 0) {
       mostrar("warning", "El monto debe ser mayor a cero");
       return;
@@ -108,7 +110,7 @@ export function PagoForm({
             min="0.01"
             max={saldoPendiente}
             value={monto}
-            onChange={(e) => setMonto(parseFloat(e.target.value) || "")}
+            onChange={(e) => setMonto(e.target.value)}
           />
           {excedeSaldo && (
             <p className="mt-1 text-[12px] text-[color:var(--color-error)]">
@@ -117,7 +119,7 @@ export function PagoForm({
           )}
           <button
             type="button"
-            onClick={() => setMonto(saldoPendiente)}
+            onClick={() => setMonto(String(saldoPendiente))}
             className="mt-1 text-[12px] text-[color:var(--color-secondary)] hover:underline"
           >
             Saldar completo ({formatearMoneda(saldoPendiente, pais)})

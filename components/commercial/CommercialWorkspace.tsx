@@ -2,7 +2,7 @@
 import {posOfferKey} from "../../lib/pos-offer-draft";
 import {inputMessage,documentEventDate,documentEventLabel} from '../../lib/document-display';
 import './documents.css';
-import {DocumentPrintControls} from './DocumentPrintControls';
+import {useSessionFilters} from '../../lib/use-session-filters';
 import type {DocumentTransport} from './DocumentDesigner';
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -22,6 +22,9 @@ import {
 } from "../../lib/commercial-pdf";
 
 type Props = {
+  detailId?:string;
+  initialBranch?:string;
+  onNavigate?:(id:string|null,branch:string)=>void;
   profileOnly?: boolean;
   documentSend?:DocumentTransport;
   contextId?: string;
@@ -88,11 +91,14 @@ export function CommercialWorkspace({
   branches,
   send,
   output,
-  documentSend,
   contextId = "isolated-test",
+  detailId,initialBranch,onNavigate,
 }: Props) {
-  const [branch, setBranch] = useState(branches[0]?.id ?? ""),
-    [documents, setDocuments] = useState<CommercialDocument[]>([]),
+  const [branch, setBranch] = useSessionFilters(`commercial:${contextId}:${kind}:branch`,initialBranch??branches[0]?.id??"");
+  useEffect(()=>{if(initialBranch&&branches.some(b=>b.id===initialBranch))setBranch(initialBranch);},[initialBranch]);
+  const [detailOpen,setDetailOpen]=useState(false);
+  const showingDetail=!!detailId||detailOpen;
+  const [documents, setDocuments] = useState<CommercialDocument[]>([]),
     [selected, setSelected] = useState<CommercialDocument | null>(null);
   const branchKey=branches.map(b=>b.id).join(',');
   useEffect(()=>{if(!branches.some(b=>b.id===branch))setBranch(branches[0]?.id??'');},[branchKey,branch]);
@@ -179,7 +185,8 @@ export function CommercialWorkspace({
       const [list, opts] = await Promise.all([
         send(
           command({
-            action: "list",
+            action: detailId?"detail":"list",
+            id:detailId,
             query,
             filter: filter
               ? (filter as CommercialCommand["filter"])
@@ -193,6 +200,7 @@ export function CommercialWorkspace({
       if (!list.ok) throw new Error(list.error);
       setCached(!!list.cached);
       setDocuments(list.documents ?? []);
+      if(detailId&&list.document)setSelected(list.document);
       setSelected(
         (current) =>
           list.documents?.find((d) => d.id === current?.id) ?? current,
@@ -216,10 +224,11 @@ export function CommercialWorkspace({
       if (scope.current === generation)
         setError(e instanceof Error ? e.message : "No se pudo cargar.");
     }
-  }, [branch, command, send, query, filter, offset]);
+  }, [branch, command, send, query, filter, offset,detailId]);
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  useEffect(()=>{setSelected(null);setDraft(null);setPdf(null);setRevision(null);},[detailId]);
   useEffect(() => {
     setSelected(null);
     setDocuments([]);
@@ -431,12 +440,12 @@ export function CommercialWorkspace({
     >
       {!profileOnly && <>
       <h1 style={{ fontSize: 26, fontWeight: 700 }}>
-        {kind === "cotizacion" ? "Cotizaciones" : "Proformas"}
+        {showingDetail?(kind==="cotizacion"?"Detalle de cotización":"Detalle de proforma"):kind === "cotizacion" ? "Cotizaciones" : "Proformas"}
       </h1>
       <p>
-        {kind === "cotizacion" ? "Prepara ofertas para tus clientes y da seguimiento a su aceptación." : "Prepara documentos preliminares con las condiciones e importes acordados."}
+        {showingDetail?"Consulta los productos, condiciones e historial del documento.":kind === "cotizacion" ? "Prepara ofertas para tus clientes y da seguimiento a su aceptación." : "Prepara documentos preliminares con las condiciones e importes acordados."}
       </p>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      {!showingDetail && <div className="arca-commercial-toolbar" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <label>
           Sucursal{" "}
           <select
@@ -490,10 +499,11 @@ export function CommercialWorkspace({
             setSelected(null);
           }}
         >
-          Crear {kind}
+          {kind==="cotizacion"?"Nueva cotización":"Nueva proforma"}
         </button>
       </div>
-      {localDraftAvailable && !draft && <div className="arca-draft-banner"><span>Tienes un borrador local sin terminar (disponible 24 horas).</span><button disabled={busy || !!pendingNonce || !!retry} onClick={resumeLocalDraft}>Continuar borrador</button><button disabled={busy} onClick={discardLocalDraft}>Descartar</button></div>}
+      }
+      {localDraftAvailable && !draft && !showingDetail && <div className="arca-draft-banner"><span>Tienes un borrador local sin terminar (disponible 24 horas).</span><button disabled={busy || !!pendingNonce || !!retry} onClick={resumeLocalDraft}>Continuar borrador</button><button disabled={busy} onClick={discardLocalDraft}>Descartar</button></div>}
       {cached && (
         <p role="status">
           Consulta de datos descargados. Pueden estar desactualizados; editar,
@@ -533,7 +543,7 @@ export function CommercialWorkspace({
                 draft,
                 expectedVersion: editing ? draftVersion : undefined,
               });
-              if (r) {discardLocalDraft();setDraft(null);}
+              if (r) {discardLocalDraft();setDraft(null);setQuery("");setFilter("");setOffset(0);}
             })();
           }}
         >
@@ -699,7 +709,7 @@ export function CommercialWorkspace({
           </button>
         </form>
       )}
-      <table>
+      {!draft&&!showingDetail&&<div className="arca-commercial-table"><table>
         <thead>
           <tr>
             {["Número", "Cliente", "Versión", "Estado", "Total", ""].map(
@@ -732,6 +742,7 @@ export function CommercialWorkspace({
                     setDraft(null);
                     setPdf(null);
                     setRevision(null);
+                    if(onNavigate)onNavigate(d.id,d.snapshot.sucursalId);else setDetailOpen(true);
                   }}
                 >
                   Ver detalle
@@ -740,8 +751,8 @@ export function CommercialWorkspace({
             </tr>
           ))}
         </tbody>
-      </table>
-      <div>
+      </table></div>}
+      {!draft&&!showingDetail&&<div className="arca-commercial-actions">
         <button
           disabled={!offset || busy}
           onClick={() => setOffset(Math.max(0, offset - 50))}
@@ -754,9 +765,11 @@ export function CommercialWorkspace({
         >
           Siguiente
         </button>
-      </div>
-      {selected && !draft && (
-        <article style={{ ...style, display: "grid", gap: 12 }}>
+      </div>}
+      {showingDetail&&<div className="arca-commercial-actions"><button className="arca-btn arca-btn-secondary" onClick={()=>{setDetailOpen(false);setSelected(null);setDraft(null);onNavigate?.(null,branch);}}>← Volver al listado</button><button disabled={busy} onClick={()=>void refresh()}>Actualizar</button></div>}
+      {showingDetail&&(!selected||(detailId&&selected.id!==detailId))&&!error&&<p role="status">Cargando documento…</p>}
+      {showingDetail && selected && (!detailId||selected.id===detailId) && !draft && (
+        <article className="arca-commercial-detail" style={{ ...style, display: "grid", gap: 20 }}>
           <h2>
             {selected.numero} · revisión {selected.version} · {selected.estado}
           </h2>
@@ -765,15 +778,8 @@ export function CommercialWorkspace({
             {selected.snapshot.moneda}{" "}
             {selected.snapshot.amounts.total.toFixed(2)}
           </p>
-          {selected.snapshot.items.map((l, i) => (
-            <p key={i}>
-              {l.nombre} · {l.cantidad} × {l.precioUnitario} · descuento{" "}
-              {l.descuento} · impuesto {l.impuesto} · total {l.total}
-            </p>
-          ))}
-          <p>{selected.snapshot.condicionesPago}</p>
-          <p>{selected.snapshot.condicionesComerciales}</p>
-          <p>{selected.snapshot.observaciones}</p>
+          <div className="arca-commercial-table"><table><thead><tr>{["Producto / servicio","Cantidad","Precio unitario","Descuento","Impuesto estimado","Total"].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>{selected.snapshot.items.map((line,index)=><tr key={index}><td>{line.nombre}</td><td>{line.cantidad}</td><td>{line.precioUnitario.toFixed(2)}</td><td>{line.descuento.toFixed(2)}</td><td>{line.impuesto.toFixed(2)}</td><td>{line.total.toFixed(2)}</td></tr>)}</tbody></table></div>
+          <dl className="arca-commercial-conditions">{[["Condiciones de pago",selected.snapshot.condicionesPago],["Condiciones comerciales",selected.snapshot.condicionesComerciales],["Observaciones",selected.snapshot.observaciones]].filter(([,text])=>text).map(([label,text])=><div key={label}><dt>{label}</dt><dd>{text}</dd></div>)}</dl>
           <div>
             <button
               style={style}
@@ -856,8 +862,8 @@ export function CommercialWorkspace({
               Registrar
             </button>
           </fieldset>
-          <fieldset>
-            <legend>Conversión online completa</legend>
+          {(selected.estado==="aceptada"||selected.estado==="convertida")&&<fieldset>
+            <legend>Convertir en venta</legend>
             <label>Turno original de caja <select value={cashSession} onChange={e=>setCashSession(e.target.value)}><option value="">Seleccionar turno abierto</option>{options?.sessions?.map(s=><option key={s.id} value={s.id}>{s.nombre}</option>)}</select></label>
               <label>
               Almacén{" "}
@@ -941,7 +947,7 @@ export function CommercialWorkspace({
               {selected.ventaId ? "Recuperar venta" : "Convertir a venta"}
             </button>
             {selected.ventaId && <p>Venta: {selected.ventaId}</p>}
-          </fieldset>
+          </fieldset>}
           <div>
             <select
               aria-label="Formato PDF"
@@ -987,7 +993,6 @@ export function CommercialWorkspace({
               style={{ width: 500, maxWidth: "100%", border: "1px solid #ccc" }}
             />
           ))}
-          {documentSend&&<DocumentPrintControls key={`${contextId}:${selected.id}:${revision??selected.version}`} contextId={contextId} branch={selected.snapshot.sucursalId} sourceKind={kind} sourceId={selected.id} sourceVersion={revision??selected.version} send={documentSend} output={output}/>}
           <h3>Historial inmutable</h3>
           {selected.events.map((ev, i) => (
             <p key={i}>

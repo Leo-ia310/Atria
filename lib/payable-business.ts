@@ -1,3 +1,4 @@
+import {remainingAfterPayment} from "./payment-amount";
 import { revalidateBusinessPath as revalidatePath } from "@/lib/business-action";
 import { invalidarModulos } from "@/lib/redis/cache";
 import { MODULOS } from "@/lib/redis/keys";
@@ -73,15 +74,15 @@ export async function registrarPagoBusiness(
 
       const saldoActual = dinero(cxp.saldo);
       const monto = dinero(data.monto);
-      if (monto > saldoActual + 0.0001) {
+      if (Math.round(monto*10000)>Math.round(saldoActual*10000)) {
         throw new Error(
           `El pago (${monto.toFixed(2)}) supera el saldo pendiente (${saldoActual.toFixed(2)})`,
         );
       }
 
-      const nuevoSaldo = dinero(saldoActual - monto);
+      const nuevoSaldo = remainingAfterPayment(saldoActual,monto);
       const nuevoEstado =
-        nuevoSaldo <= 0.0001
+        nuevoSaldo <= 0
           ? "pagada"
           : cxp.estado === "vencida"
             ? "vencida"
@@ -107,7 +108,7 @@ export async function registrarPagoBusiness(
       await tx
         .update(cuentasPorPagar)
         .set({
-          saldo: aDecimalStr(nuevoSaldo <= 0.0001 ? 0 : nuevoSaldo),
+          saldo: aDecimalStr(nuevoSaldo <= 0 ? 0 : nuevoSaldo),
           estado: nuevoEstado,
         })
         .where(eq(cuentasPorPagar.id, data.cxpId));

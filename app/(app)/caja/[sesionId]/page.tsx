@@ -1,4 +1,3 @@
-import {CashSessionControls} from "@/components/caja/CashSessionControls";
 import {estadoTurnoCaja} from "@/lib/actions/caja-integrity";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -164,8 +163,6 @@ export default async function SesionDetallePage({
         </Card>
       )}
 
-      <CashSessionControls sessionId={sesionId} open={estaAbierta}
-        entries={cashState.movimientos} reviews={cashState.revisiones}/>
       {/* Formulario de cierre */}
       {estaAbierta && (
         <ArqueoForm sesionId={sesionId} montoEsperado={montoEsperado} pais={pais} />

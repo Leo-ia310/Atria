@@ -1,4 +1,6 @@
 import { notFound } from "next/navigation";
+import {inventoryStockQuery} from "@/lib/inventory-stock-query";
+import {getSucursalScope,selectedSucursalIds} from "@/lib/sucursal-scope";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowLeft, Package, Pencil, TrendingDown, TrendingUp } from "lucide-react";
@@ -11,6 +13,8 @@ import {
   usuarios,
   movimientosInventario,
   existencias,
+  almacenes,
+  unidadesMedida,
 } from "@/lib/db/schema";
 import { requireSession } from "@/lib/actions/session-helpers";
 import { getEmpresaMetadata } from "@/lib/tenant-data";
@@ -44,6 +48,8 @@ export default async function ProductoDetallePage({
 }) {
   const [{ id }, user] = await Promise.all([params, requireSession()]);
   const empresa = await getEmpresaMetadata(user.empresaId);
+  const branchIds=selectedSucursalIds(await getSucursalScope(user));
+  const scopedWarehouses=db.select({id:almacenes.id}).from(almacenes).where(and(eq(almacenes.empresaId,user.empresaId),eq(almacenes.activo,true),branchIds?inArray(almacenes.sucursalId,branchIds):undefined));
   const pais = (empresa?.pais ?? "NI") as PaisCodigo;
   const zonaHoraria = empresa?.zonaHoraria ?? "America/Managua";
   const fechaVentaLocal = sql<string>`(${ventas.fecha} AT TIME ZONE ${zonaHoraria})::date`;
@@ -52,6 +58,7 @@ export default async function ProductoDetallePage({
   const [producto] = await db
     .select({
       id: productos.id,
+      unidadNombre:unidadesMedida.nombre,
       sku: productos.sku,
       nombre: productos.nombre,
       descripcion: productos.descripcion,
@@ -89,6 +96,7 @@ export default async function ProductoDetallePage({
           and(
             eq(ventaDetalle.productoId, id),
             eq(ventas.empresaId, user.empresaId),
+            branchIds?inArray(ventas.sucursalId,branchIds):undefined,
             eq(ventas.estado, "completada"),
             isNull(ventas.anuladoEn),
             gte(ventas.fecha, hace90),
@@ -106,6 +114,7 @@ export default async function ProductoDetallePage({
           and(
             eq(movimientosInventario.productoId, id),
             eq(movimientosInventario.empresaId, user.empresaId),
+            inArray(movimientosInventario.almacenId,scopedWarehouses),
             inArray(movimientosInventario.tipo, [...TIPOS_ENTRADA]),
             gte(movimientosInventario.creadoEn, hace90),
           ),
@@ -125,6 +134,7 @@ export default async function ProductoDetallePage({
           and(
             eq(ventaDetalle.productoId, id),
             eq(ventas.empresaId, user.empresaId),
+            branchIds?inArray(ventas.sucursalId,branchIds):undefined,
             eq(ventas.estado, "completada"),
             isNull(ventas.anuladoEn),
             gte(ventas.fecha, hace90),
@@ -148,19 +158,12 @@ export default async function ProductoDetallePage({
           and(
             eq(movimientosInventario.productoId, id),
             eq(movimientosInventario.empresaId, user.empresaId),
+            inArray(movimientosInventario.almacenId,scopedWarehouses),
           ),
         )
         .orderBy(desc(movimientosInventario.creadoEn))
         .limit(1000),
-      db
-        .select({ total: sql<string>`COALESCE(SUM(${existencias.cantidad}), 0)` })
-        .from(existencias)
-        .where(
-          and(
-            eq(existencias.empresaId, user.empresaId),
-            eq(existencias.productoId, id),
-          ),
-        ),
+      inventoryStockQuery(db,user.empresaId,branchIds,id),
     ]);
 
   const egresos = egresosRows.map((r) => ({
@@ -192,7 +195,7 @@ export default async function ProductoDetallePage({
   const unidadesVendidas = egresos.reduce((a, d) => a + d.unidades, 0);
   const ingresoVentas = egresos.reduce((a, d) => a + d.monto, 0);
   const unidadesIngresadas = ingresos.reduce((a, d) => a + d.unidades, 0);
-  const existenciaActual = parseFloat(existenciaRow[0]?.total ?? "0");
+  const existenciaActual = parseFloat(existenciaRow[0]?.existencia ?? "0");
   const mejorDia = egresos.reduce<{ label: string; unidades: number } | null>(
     (best, d) => (!best || d.unidades > best.unidades ? { label: d.label, unidades: d.unidades } : best),
     null,
@@ -259,7 +262,7 @@ export default async function ProductoDetallePage({
             <dl className="space-y-2 text-small">
               <Dato label="Precio de venta" valor={formatearMoneda(desdeDecimal(producto.precioBase), pais)} />
               <Dato label="Costo promedio" valor={formatearMoneda(desdeDecimal(producto.costoPromedio), pais)} />
-              <Dato label="Existencia actual" valor={`${existenciaActual.toFixed(2)} u`} />
+              <Dato label="Existencia actual" valor={`${existenciaActual.toLocaleString("es-NI",{maximumFractionDigits:4})} ${producto.unidadNombre??"unidades"}`} />
             </dl>
           </CardBody>
         </Card>
