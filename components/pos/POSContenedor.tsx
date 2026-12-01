@@ -631,7 +631,7 @@ export function POSContenedor({
       router.push(kind==="cotizacion"?"/cotizaciones":"/proformas");
     }catch(e){mostrar("error",e instanceof Error?e.message:"No se pudieron llevar los productos al formulario.");}
   }:undefined;
-  return posContenedorView({
+  return <POSContenedorView {...{
     cashSessionPicker:<Modal abierto={cashSessionPickerOpen} onCerrar={()=>setCashSessionPickerOpen(false)} titulo="Caja de cobro" descripcion="Elige el turno abierto que vas a utilizar. No se abrirá una sesión nueva."><CashSessionChoice sessions={cashSessions??[]} onPick={id=>{setSesionCajaId(id);setCashSessionPickerOpen(false);setModalPago(true);}}/></Modal>,
     createOffer,
     cashSessions,sesionCajaId,onSessionChange:setSesionCajaId,
@@ -679,10 +679,10 @@ export function POSContenedor({
     modalCaja,
     cajas,
     setCajaAbiertaLocal,
-  });
+  }} />;
 }
 
-function posContenedorView({
+function POSContenedorView({
   cashSessionPicker,
   createOffer,
   cashSessions,sesionCajaId,onSessionChange,

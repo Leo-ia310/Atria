@@ -58,7 +58,7 @@ async function dispatch(tx: Tx, user: SessionUser, original: DesktopOperation, b
   // Persist the protocol-specific type: an older Cloud must reject it before applying stock.
   const op={...original,entityType:productUnitOperationType(original.entityType)};
   const p = op.payload;
-  if(original.entityType === "compra_form_v1" && p.purchaseFormVersion !== 1) throw new Error("UNSUPPORTED_PURCHASE_FORM_VERSION");
+  if(original.entityType === "compra_form_v1" && p.purchaseFormVersion !== 1) throw new DesktopOperationError("UNSUPPORTED_PURCHASE_FORM_VERSION", "UNSUPPORTED_OPERATION");
   if (op.empresaId && op.empresaId !== user.empresaId || op.usuarioId && op.usuarioId !== user.id) throw new DesktopOperationError("El contexto de la operación no coincide con la sesión.", "TENANT_MISMATCH");
   const branch = text(op.sucursalId) || text(p.sucursalId);
   if (branch && !branches.includes(branch)) throw new DesktopOperationError("Sucursal no autorizada.", "BRANCH_DENIED");
