@@ -339,7 +339,6 @@ export function PurchaseFormView({
                   value: c.id,
                   label: c.nombre,
                 }))}
-                className="max-w-[260px]"
               />
             )}
           </div>
