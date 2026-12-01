@@ -11,6 +11,6 @@ export function PeriodAutomationForm({defaults,save}:{defaults:unknown;save:(inp
     <div className="grid gap-4 sm:grid-cols-2">{([["diasAviso","Días de anticipación del aviso",15],["diasGraciaCierre","Días de gracia después de finalizar el mes",31]] as const).map(([key,label,max])=><label key={key} className="text-label">{label}<input className="arca-input mt-2" type="number" min="1" max={max} step="1" value={value[key]} onChange={e=>setValue({...value,[key]:Number(e.target.value)})}/></label>)}</div>
     <p className="rounded-lg border border-[color:var(--color-border)] p-3 text-small">El cierre se pospone si hay asientos pendientes, turnos abiertos o conciliaciones pendientes. Con equipos Desktop autorizados, un supervisor debe verificar sus colas y realizar el cierre: Cloud no puede conocer las operaciones de un equipo desconectado.</p>
     <p className="text-small text-[color:var(--color-text-muted)]">Puedes mantener meses distintos abiertos para completar registros atrasados. No se permite duplicar el mismo mes.</p>
-    {message&&<p role="status">{message}</p>}<button disabled={busy} className="arca-btn arca-btn-primary">{busy?"Guardando…":"Guardar configuración"}</button>
+    {message&&<p role="status">{message}</p>}<button type="submit" disabled={busy} className="arca-btn arca-btn-primary">{busy?"Guardando…":"Guardar configuración"}</button>
   </form>;
 }

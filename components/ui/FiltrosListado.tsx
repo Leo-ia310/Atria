@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {useRouter} from "next/navigation";
 import Link from "next/link";
 import { Search, SlidersHorizontal } from "lucide-react";
@@ -22,8 +22,9 @@ export function FiltrosListado({
 }) {
   const router=useRouter(),formRef=useRef<HTMLFormElement>(null);
   const [query,setQuery]=useState(value.q);
-  const navigate=()=>{const params=new URLSearchParams();if(formRef.current)for(const [key,val] of new FormData(formRef.current))if(String(val).trim())params.set(key,String(val));router.replace(path+(params.size?'?'+params:''),{scroll:false});};
-  useEffect(()=>{if(query===value.q)return;const timer=setTimeout(navigate,350);return()=>clearTimeout(timer);},[query]);
+  const navigate=useCallback(()=>{const params=new URLSearchParams();if(formRef.current)for(const [key,val] of new FormData(formRef.current))if(String(val).trim())params.set(key,String(val));router.replace(path+(params.size?'?'+params:''),{scroll:false});},[router,path]);
+  useEffect(()=>{if(query===value.q)return;const timer=setTimeout(navigate,350);return()=>clearTimeout(timer);},[query,value.q,navigate]);
+  useEffect(()=>{const restore=()=>setQuery(new URLSearchParams(window.location.search).get("q")??"");window.addEventListener("popstate",restore);return()=>window.removeEventListener("popstate",restore);},[]);
   const active = hasListFilters({ ...value, q: "" });
   return (
     <form ref={formRef} onSubmit={e=>{e.preventDefault();navigate();}} className="arca-card mb-4 p-4">
