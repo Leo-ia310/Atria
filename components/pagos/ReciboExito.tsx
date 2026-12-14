@@ -1,5 +1,7 @@
 "use client";
 
+import { ETIQUETAS_CICLO } from "@/lib/pricing";
+
 import { Check, Download, Sparkles } from "lucide-react";
 import type { ReciboData } from "@/lib/pagos/recibo";
 
@@ -29,7 +31,7 @@ export function ReciboExito({
   recibo: ReciboData;
   onCerrar: () => void;
 }) {
-  const cicloTexto = recibo.ciclo === "anual" ? "Anual" : "Mensual";
+  const cicloTexto = ETIQUETAS_CICLO[recibo.ciclo];
 
   return (
     <div className="mx-auto max-w-md">

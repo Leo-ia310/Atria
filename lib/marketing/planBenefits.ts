@@ -1,0 +1,42 @@
+import { descripcionLimiteIA } from "@/lib/pricing";
+
+export const VENTAJAS_POR_PLAN: Record<string, string[]> = {
+  demo: [
+    "Punto de venta completo",
+    "Hasta 25 productos",
+    "Hasta 50 transacciones al mes",
+    "Hasta 20 clientes",
+    "Hasta 10 facturas al mes",
+    "1 sucursal",
+    "1 usuario",
+    descripcionLimiteIA("demo"),
+  ],
+  pro: [
+    "15 dias gratis antes de pagar",
+    "Todo en Demo, sin limites de productos",
+    descripcionLimiteIA("pro"),
+    "Contabilidad de partida doble automatica",
+    "Nomina incluida para tu equipo",
+    "Cotizaciones y notas de credito",
+    "Cuentas por cobrar y por pagar",
+    "Gestion de proveedores y compras",
+    "Roles y permisos granulares",
+    "Reportes avanzados y exportacion",
+    "7 usuarios incluidos ($5/mes c/u extra)",
+    "Soporte por chat",
+  ],
+  enterprise: [
+    "15 dias gratis antes de pagar",
+    "Todo en Pro para operacion corporativa",
+    "Multi-sucursal (5 incluidas, +$30/mes c/u)",
+    "Contabilidad consolidada por sucursal",
+    "Transferencias de inventario entre sucursales",
+    descripcionLimiteIA("enterprise"),
+    "20 usuarios incluidos ($5/mes c/u extra)",
+    "API REST completa y webhooks",
+    "Auditoria detallada y rol Auditor",
+    "White label y exportacion de datos",
+    "Soporte 24/7 + gerente de cuenta",
+    "Onboarding 1-a-1 y SLA 99.9%",
+  ],
+};

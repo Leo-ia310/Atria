@@ -9,7 +9,14 @@ import {
   suspenderEmpresaAction,
   type SuperAdminActionState,
 } from "@/lib/actions/superadmin";
-import { getPlan, type PlanId } from "@/lib/pricing";
+import {
+  getPlan,
+  importePeriodoPlan,
+  CICLOS_FACTURACION,
+  ETIQUETAS_CICLO,
+  type CicloFacturacion,
+  type PlanId,
+} from "@/lib/pricing";
 import { cn } from "@/lib/utils";
 
 const INITIAL_STATE: SuperAdminActionState = { ok: false, mensaje: "" };
@@ -59,11 +66,10 @@ export function TenantAdminActions({ tenant }: { tenant: TenantInfo }) {
 function ActivarForm({ tenant }: { tenant: TenantInfo }) {
   const [state, action, pending] = useActionState(activarMembresiaManualAction, INITIAL_STATE);
   const [planId, setPlanId] = useState<Exclude<PlanId, "demo">>("pro");
-  const [ciclo, setCiclo] = useState<"mensual" | "anual">("mensual");
+  const [ciclo, setCiclo] = useState<CicloFacturacion>("mensual");
   const monto = useMemo(() => {
     const plan = getPlan(planId);
-    if (ciclo === "anual") return plan.precioAnual.toFixed(2);
-    return plan.precioMensual.toFixed(2);
+    return importePeriodoPlan(plan, ciclo).toFixed(2);
   }, [planId, ciclo]);
   const codigo = `PAGO ${shortCode(tenant.id)}`;
 
@@ -87,11 +93,14 @@ function ActivarForm({ tenant }: { tenant: TenantInfo }) {
             <select
               name="ciclo"
               value={ciclo}
-              onChange={(e) => setCiclo(e.target.value as "mensual" | "anual")}
+              onChange={(e) => setCiclo(e.target.value as CicloFacturacion)}
               className={INPUT_CLASS}
             >
-              <option value="mensual">Mensual</option>
-              <option value="anual">Anual</option>
+              {CICLOS_FACTURACION.map((value) => (
+                <option key={value} value={value}>
+                  {ETIQUETAS_CICLO[value]}
+                </option>
+              ))}
             </select>
           </Field>
           <Field label="Monto USD">
@@ -140,8 +149,8 @@ function BorrarForm({ tenant }: { tenant: TenantInfo }) {
       <div className="mb-3 flex items-start gap-2 rounded-md border border-red-500/25 bg-red-500/10 p-3 text-[12px] text-red-100">
         <AlertTriangle size={15} className="mt-0.5 flex-shrink-0 text-red-300" />
         <p>
-          Esta accion elimina empresa, usuarios, ventas, inventario, contabilidad, facturas,
-          pagos y configuraciones asociadas. No es reversible desde esta consola.
+          Esta accion elimina empresa, usuarios, ventas, inventario, contabilidad, facturas, pagos y
+          configuraciones asociadas. No es reversible desde esta consola.
         </p>
       </div>
       <form action={action} className="space-y-3">
@@ -204,7 +213,9 @@ function ActionButton({
       onClick={onClick}
       className={cn(
         "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[12px] transition",
-        active ? "bg-white/15 text-white" : "bg-white/[0.03] text-white/70 hover:bg-white/10 hover:text-white",
+        active
+          ? "bg-white/15 text-white"
+          : "bg-white/[0.03] text-white/70 hover:bg-white/10 hover:text-white",
         tone === "neutral" && "border-white/10",
         tone === "warning" && "border-yellow-500/25",
         tone === "danger" && "border-red-500/25",

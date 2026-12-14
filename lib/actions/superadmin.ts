@@ -40,7 +40,7 @@ const crearGastoSchema = z.object({
 const activarSchema = z.object({
   empresaId: z.guid(),
   planId: z.enum(["pro", "enterprise"]),
-  ciclo: z.enum(["mensual", "anual"]),
+  ciclo: z.enum(["mensual", "trimestral", "semestral", "anual"]),
   monto: z.coerce.number().positive().max(1_000_000),
   referencia: z.string().trim().max(140).optional(),
   notas: z.string().trim().max(600).optional(),

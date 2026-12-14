@@ -5,7 +5,7 @@ export type ReciboData = {
   fechaISO: string;
   empresaNombre: string;
   planNombre: string;
-  ciclo: "mensual" | "semestral" | "anual";
+  ciclo: "mensual" | "trimestral" | "semestral" | "anual";
   monto: number;
   moneda: string;
   metodoPago: string;

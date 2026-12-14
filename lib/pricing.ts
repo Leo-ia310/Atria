@@ -5,8 +5,16 @@
  */
 
 export type PlanId = "demo" | "pro" | "enterprise";
-export type CicloFacturacion = "mensual" | "semestral" | "anual";
+export const CICLOS_FACTURACION = ["mensual", "trimestral", "semestral", "anual"] as const;
+export type CicloFacturacion = (typeof CICLOS_FACTURACION)[number];
+export const ETIQUETAS_CICLO: Record<CicloFacturacion, string> = {
+  mensual: "Mensual",
+  trimestral: "Trimestral",
+  semestral: "Semestral",
+  anual: "Anual",
+};
 
+export const DESCUENTO_TRIMESTRAL_PORCENTAJE = 5;
 export const DESCUENTO_ANUAL_PORCENTAJE = 15;
 export const DESCUENTO_SEMESTRAL_PORCENTAJE = 10;
 export const DIAS_TRIAL_PLAN_PAGO = 15;
@@ -52,6 +60,8 @@ export type Plan = {
   nombre: string;
   descripcionCorta: string;
   precioMensual: number;
+  precioTrimestral: number;
+  precioTrimestralMensualizado: number;
   precioSemestral: number;
   precioSemestralMensualizado: number;
   precioAnual: number;
@@ -112,6 +122,8 @@ export const PLANES: Record<PlanId, Plan> = {
     nombre: "Demo",
     descripcionCorta: "Gratis para explorar ARCA con punto de venta completo y limites claros.",
     precioMensual: 0,
+    precioTrimestral: 0,
+    precioTrimestralMensualizado: 0,
     precioSemestral: 0,
     precioSemestralMensualizado: 0,
     precioAnual: 0,
@@ -150,6 +162,8 @@ export const PLANES: Record<PlanId, Plan> = {
     nombre: "Pro",
     descripcionCorta: "Operacion completa para una sucursal: ventas, finanzas y nomina.",
     precioMensual: 20,
+    precioTrimestral: 57,
+    precioTrimestralMensualizado: 19,
     precioSemestral: 108,
     precioSemestralMensualizado: 18,
     precioAnual: 204,
@@ -189,6 +203,8 @@ export const PLANES: Record<PlanId, Plan> = {
     nombre: "Enterprise",
     descripcionCorta: "Multi-sucursal, IA integrada, API y control corporativo.",
     precioMensual: 89,
+    precioTrimestral: 253.65,
+    precioTrimestralMensualizado: 84.55,
     precioSemestral: 480.6,
     precioSemestralMensualizado: 80.1,
     precioAnual: 800,
@@ -288,12 +304,14 @@ export function getPlan(id: string): Plan {
 }
 
 export function precioMensualizadoPlan(plan: Plan, ciclo: CicloFacturacion): number {
+  if (ciclo === "trimestral") return plan.precioTrimestralMensualizado;
   if (ciclo === "anual") return plan.precioAnualMensualizado;
   if (ciclo === "semestral") return plan.precioSemestralMensualizado;
   return plan.precioMensual;
 }
 
 export function totalAnualPlan(plan: Plan, ciclo: CicloFacturacion): number {
+  if (ciclo === "trimestral") return plan.precioTrimestral * 4;
   if (ciclo === "anual") return plan.precioAnual;
   if (ciclo === "semestral") return plan.precioSemestral * 2;
   return plan.precioMensual * 12;
@@ -339,4 +357,11 @@ export function dentroDeLimite(
     limite: limite + extras,
     usado: cantidadActual,
   };
+}
+
+export function importePeriodoPlan(plan: Plan, ciclo: CicloFacturacion): number {
+  if (ciclo === "trimestral") return plan.precioTrimestral;
+  if (ciclo === "semestral") return plan.precioSemestral;
+  if (ciclo === "anual") return plan.precioAnual;
+  return plan.precioMensual;
 }

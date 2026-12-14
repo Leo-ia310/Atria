@@ -12,6 +12,9 @@ import {
   descripcionLimiteIA,
   precioMensualizadoPlan,
   type CicloFacturacion,
+  CICLOS_FACTURACION,
+  ETIQUETAS_CICLO,
+  importePeriodoPlan,
   type Plan,
   type PlanId,
 } from "@/lib/pricing";
@@ -126,13 +129,18 @@ export function PlanesModal({
 
     const debePagarActual =
       esActual &&
-      (suscripcionBloqueada || suscripcionEstado === "vencida" || suscripcionEstado === "suspendida");
+      (suscripcionBloqueada ||
+        suscripcionEstado === "vencida" ||
+        suscripcionEstado === "suspendida");
     if (!debePagarActual && !suscripcionBloqueada) {
       try {
         setSeleccionando(plan.id);
         const res = await iniciarTrialPlanPago(plan.id, ciclo);
         if (res.ok) {
-          mostrar("success", `Prueba gratis de ${res.plan} activada hasta ${formatearFecha(res.finISO)}`);
+          mostrar(
+            "success",
+            `Prueba gratis de ${res.plan} activada hasta ${formatearFecha(res.finISO)}`,
+          );
           cerrarModal();
           router.refresh();
           return;
@@ -170,13 +178,7 @@ export function PlanesModal({
     router.refresh();
   }
 
-  const precioCheckout = planCheckout
-    ? ciclo === "anual"
-      ? planCheckout.precioAnual
-      : ciclo === "semestral"
-        ? planCheckout.precioSemestral
-        : planCheckout.precioMensual
-    : 0;
+  const precioCheckout = planCheckout ? importePeriodoPlan(planCheckout, ciclo) : 0;
 
   return createPortal(
     <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/40 p-3 backdrop-blur-md sm:p-4">
@@ -268,15 +270,13 @@ function VistaPlanes({
   return (
     <>
       <div className="mb-5 text-center">
-        <h2 className="text-xl font-bold text-[color:var(--color-text-primary)]">
-          Planes de ARCA
-        </h2>
+        <h2 className="text-xl font-bold text-[color:var(--color-text-primary)]">Planes de ARCA</h2>
         <p className="mt-1 text-small text-[color:var(--color-text-muted)]">
           {trialPagoActivo ? (
             <>
               Tu prueba gratis de <strong>{planActual}</strong>{" "}
-              {finTrialTexto ? `termina el ${finTrialTexto}` : "esta activa"}.
-              No necesitas tarjeta ahora.
+              {finTrialTexto ? `termina el ${finTrialTexto}` : "esta activa"}. No necesitas tarjeta
+              ahora.
             </>
           ) : (
             <>
@@ -295,7 +295,9 @@ function VistaPlanes({
           const puedePagarActual =
             esActual &&
             plan.id !== "demo" &&
-            (suscripcionBloqueada || suscripcionEstado === "vencida" || suscripcionEstado === "suspendida");
+            (suscripcionBloqueada ||
+              suscripcionEstado === "vencida" ||
+              suscripcionEstado === "suspendida");
           const demoBloqueado = suscripcionBloqueada && plan.id === "demo";
           const planPagoBloqueadoPorTrial = trialPagoActivo && plan.id !== "demo";
           const precio = precioMensualizadoPlan(plan, ciclo);
@@ -337,7 +339,9 @@ function VistaPlanes({
                 </div>
                 {ciclo === "anual" && plan.ahorroAnualPorcentaje > 0 && (
                   <div className="text-[11px] text-[color:var(--color-success)]">
-                    {plan.id === 'enterprise' ? '269 dólares de descuento al año' : `Ahorra ${plan.ahorroAnualPorcentaje}% al año`}
+                    {plan.id === "enterprise"
+                      ? "269 dólares de descuento al año"
+                      : `Ahorra ${plan.ahorroAnualPorcentaje}% al año`}
                   </div>
                 )}
                 {ciclo === "semestral" && plan.ahorroSemestralPorcentaje > 0 && (
@@ -379,13 +383,13 @@ function VistaPlanes({
                     ? "Activando…"
                     : demoBloqueado
                       ? "No disponible"
-                    : planPagoBloqueadoPorTrial
-                      ? "Gratis activo"
-                    : puedePagarActual
-                      ? `Pagar ${plan.nombre}`
-                      : plan.id === "demo"
-                      ? "Elegir Demo"
-                      : `Probar ${plan.nombre}`}
+                      : planPagoBloqueadoPorTrial
+                        ? "Gratis activo"
+                        : puedePagarActual
+                          ? `Pagar ${plan.nombre}`
+                          : plan.id === "demo"
+                            ? "Elegir Demo"
+                            : `Probar ${plan.nombre}`}
                 </button>
               )}
             </div>
@@ -437,7 +441,7 @@ function VistaCheckout({
       <div className="mt-5 rounded-xl bg-[color:var(--color-surface-2)] p-5">
         <div className="flex items-center justify-between text-small">
           <span className="text-[color:var(--color-text-secondary)]">
-            Plan {plan.nombre} · {ciclo === "anual" ? "Anual" : ciclo === "semestral" ? "Semestral" : "Mensual"}
+            Plan {plan.nombre} · {ETIQUETAS_CICLO[ciclo]}
           </span>
           <span className="font-medium text-[color:var(--color-text-primary)]">
             ${precio.toFixed(2)}
@@ -445,7 +449,9 @@ function VistaCheckout({
         </div>
         {ciclo === "anual" && plan.ahorroAnualPorcentaje > 0 && (
           <div className="mt-1 text-right text-[11px] text-[color:var(--color-success)]">
-            {plan.id === 'enterprise' ? 'Incluye 269 dólares de descuento anual' : `Incluye ${plan.ahorroAnualPorcentaje}% de descuento anual`}
+            {plan.id === "enterprise"
+              ? "Incluye 269 dólares de descuento anual"
+              : `Incluye ${plan.ahorroAnualPorcentaje}% de descuento anual`}
           </div>
         )}
         {ciclo === "semestral" && plan.ahorroSemestralPorcentaje > 0 && (
@@ -457,9 +463,7 @@ function VistaCheckout({
           {descripcionTotalAnualPlan(plan, ciclo)}
         </div>
         <div className="mt-3 flex items-center justify-between border-t border-[color:var(--color-border)] pt-3">
-          <span className="font-semibold text-[color:var(--color-text-primary)]">
-            Total hoy
-          </span>
+          <span className="font-semibold text-[color:var(--color-text-primary)]">Total hoy</span>
           <span className="text-lg font-bold text-[color:var(--color-primary)]">
             ${precio.toFixed(2)} <span className="text-[11px] font-normal">USD</span>
           </span>
@@ -467,12 +471,7 @@ function VistaCheckout({
       </div>
 
       <div className="mt-5">
-        <PayPalCheckout
-          planId={plan.id}
-          ciclo={ciclo}
-          onExito={onExito}
-          onError={onError}
-        />
+        <PayPalCheckout planId={plan.id} ciclo={ciclo} onExito={onExito} onError={onError} />
       </div>
 
       <div className="my-4 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wide text-[color:var(--color-text-muted)]">
@@ -481,11 +480,7 @@ function VistaCheckout({
         <span className="h-px flex-1 bg-[color:var(--color-border)]" />
       </div>
 
-      <TransferenciaCheckout
-        plan={plan}
-        ciclo={ciclo}
-        precio={precio}
-      />
+      <TransferenciaCheckout plan={plan} ciclo={ciclo} precio={precio} />
     </div>
   );
 }
@@ -498,53 +493,40 @@ function TogglePeriodo({
   setCiclo: (v: CicloFacturacion) => void;
 }) {
   return (
-    <div className="mt-3 inline-flex rounded-full border border-[color:var(--color-border)] bg-[color:var(--color-surface-2)] p-1 text-small">
-      <button
-        type="button"
-        onClick={() => setCiclo("mensual")}
-        className={cn(
-          "rounded-full px-3 py-1 transition",
-          ciclo === "mensual"
-            ? "bg-[color:var(--color-surface)] font-medium shadow-sm"
-            : "text-[color:var(--color-text-muted)]",
-        )}
-      >
-        Mensual
-      </button>
-      <button
-        type="button"
-        onClick={() => setCiclo("semestral")}
-        className={cn(
-          "rounded-full px-3 py-1 transition",
-          ciclo === "semestral"
-            ? "bg-[color:var(--color-surface)] font-medium shadow-sm"
-            : "text-[color:var(--color-text-muted)]",
-        )}
-      >
-        Semestral
-      </button>
-      <button
-        type="button"
-        onClick={() => setCiclo("anual")}
-        className={cn(
-          "rounded-full px-3 py-1 transition",
-          ciclo === "anual"
-            ? "bg-[color:var(--color-surface)] font-medium shadow-sm"
-            : "text-[color:var(--color-text-muted)]",
-        )}
-      >
-        Anual
-      </button>
+    <div className="mt-3 inline-flex flex-wrap rounded-full border border-[color:var(--color-border)] bg-[color:var(--color-surface-2)] p-1 text-small">
+      {CICLOS_FACTURACION.map((value) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={ciclo === value}
+          onClick={() => setCiclo(value)}
+          className={cn(
+            "rounded-full px-3 py-1 transition",
+            ciclo === value
+              ? "bg-[color:var(--color-surface)] font-medium shadow-sm"
+              : "text-[color:var(--color-text-muted)]",
+          )}
+        >
+          {ETIQUETAS_CICLO[value]}
+        </button>
+      ))}
     </div>
   );
 }
 
 function LiP({ children, ok }: { children: React.ReactNode; ok?: boolean }) {
   return (
-    <li className={cn("flex items-center gap-1.5", !ok && "text-[color:var(--color-text-muted)] line-through")}>
+    <li
+      className={cn(
+        "flex items-center gap-1.5",
+        !ok && "text-[color:var(--color-text-muted)] line-through",
+      )}
+    >
       <Check
         size={13}
-        className={ok ? "text-[color:var(--color-success)]" : "text-[color:var(--color-border-strong)]"}
+        className={
+          ok ? "text-[color:var(--color-success)]" : "text-[color:var(--color-border-strong)]"
+        }
       />
       {children}
     </li>

@@ -7,6 +7,9 @@ import Link from "next/link";
 import { Check } from "lucide-react";
 import { registrarEmpresa } from "@/lib/actions/registro";
 import {
+  CICLOS_FACTURACION,
+  DESCUENTO_TRIMESTRAL_PORCENTAJE,
+  type CicloFacturacion,
   DESCUENTO_ANUAL_PORCENTAJE,
   DESCUENTO_SEMESTRAL_PORCENTAJE,
   DIAS_TRIAL_PLAN_PAGO,
@@ -52,7 +55,7 @@ type EstadoAdmin = {
 
 type EstadoPlan = {
   planId: "demo" | "pro" | "enterprise";
-  ciclo: "mensual" | "semestral" | "anual";
+  ciclo: CicloFacturacion;
 };
 
 type RegistroViewProps = {
@@ -139,10 +142,17 @@ export default function RegistroPage() {
     const planParam = params.get("plan");
     const cicloParam = params.get("ciclo");
     setPlan((actual) => ({
-      planId: planParam === "pro" || planParam === "enterprise" || planParam === "demo"
-        ? planParam
-        : actual.planId,
-      ciclo: cicloParam === "anual" || cicloParam === "semestral" || cicloParam === "mensual" ? cicloParam : actual.ciclo,
+      planId:
+        planParam === "pro" || planParam === "enterprise" || planParam === "demo"
+          ? planParam
+          : actual.planId,
+      ciclo:
+        cicloParam === "anual" ||
+        cicloParam === "trimestral" ||
+        cicloParam === "semestral" ||
+        cicloParam === "mensual"
+          ? cicloParam
+          : actual.ciclo,
     }));
   }, []);
 
@@ -164,9 +174,7 @@ export default function RegistroPage() {
 
   function validarAdmin() {
     const parsed = registroAdminSchema.safeParse(admin);
-    const nuevos = parsed.success
-      ? {}
-      : erroresDesdeIssues<keyof EstadoAdmin>(parsed.error.issues);
+    const nuevos = parsed.success ? {} : erroresDesdeIssues<keyof EstadoAdmin>(parsed.error.issues);
     setErrores((actual) => ({ ...actual, admin: nuevos }));
     return parsed.success;
   }
@@ -340,18 +348,14 @@ function registroView({
                 placeholder="Ferretería La Esperanza S.A."
                 value={empresa.razonSocial}
                 error={errores.empresa.razonSocial}
-                onChange={(e) =>
-                  setEmpresa((p) => ({ ...p, razonSocial: e.target.value }))
-                }
+                onChange={(e) => setEmpresa((p) => ({ ...p, razonSocial: e.target.value }))}
               />
               <Input
                 label="Nombre comercial (opcional)"
                 placeholder="La Esperanza"
                 value={empresa.nombreComercial}
                 error={errores.empresa.nombreComercial}
-                onChange={(e) =>
-                  setEmpresa((p) => ({ ...p, nombreComercial: e.target.value }))
-                }
+                onChange={(e) => setEmpresa((p) => ({ ...p, nombreComercial: e.target.value }))}
               />
               <Select
                 label="Tipo de empresa"
@@ -402,11 +406,7 @@ function registroView({
               />
             </div>
             <div className="mt-7 flex justify-end">
-              <Button
-                onClick={() => continuar(1)}
-              >
-                Continuar
-              </Button>
+              <Button onClick={() => continuar(1)}>Continuar</Button>
             </div>
           </div>
         )}
@@ -447,7 +447,7 @@ function registroView({
                 error={
                   errores.admin.password ||
                   (admin.password.length > 0
-                    ? validarPassword(admin.password) ?? undefined
+                    ? (validarPassword(admin.password) ?? undefined)
                     : undefined)
                 }
                 hint={
@@ -461,9 +461,7 @@ function registroView({
                 type="password"
                 autoComplete="new-password"
                 value={admin.confirmarPassword}
-                onChange={(e) =>
-                  setAdmin((p) => ({ ...p, confirmarPassword: e.target.value }))
-                }
+                onChange={(e) => setAdmin((p) => ({ ...p, confirmarPassword: e.target.value }))}
                 error={
                   errores.admin.confirmarPassword ||
                   (admin.confirmarPassword && admin.password !== admin.confirmarPassword
@@ -476,26 +474,20 @@ function registroView({
               <Button variant="ghost" onClick={() => setPaso(1)}>
                 ← Atrás
               </Button>
-              <Button
-                onClick={() => continuar(2)}
-              >
-                Continuar
-              </Button>
+              <Button onClick={() => continuar(2)}>Continuar</Button>
             </div>
           </div>
         )}
 
         {paso === 3 && (
           <div>
-            <h1 className="text-xl text-[color:var(--color-text-primary)]">
-              Elige tu plan
-            </h1>
+            <h1 className="text-xl text-[color:var(--color-text-primary)]">Elige tu plan</h1>
             <p className="mt-1 text-small text-[color:var(--color-text-muted)]">
               Demo es limitado; Pro y Enterprise empiezan con prueba gratis de 15 dias.
             </p>
 
-            <div className="mt-5 inline-flex rounded-md border border-[color:var(--color-border)] bg-[color:var(--color-surface-2)] p-0.5 text-small">
-              {(["mensual", "semestral", "anual"] as const).map((c) => (
+            <div className="mt-5 inline-flex flex-wrap rounded-md border border-[color:var(--color-border)] bg-[color:var(--color-surface-2)] p-0.5 text-small">
+              {CICLOS_FACTURACION.map((c) => (
                 <button
                   key={c}
                   type="button"
@@ -509,9 +501,11 @@ function registroView({
                 >
                   {c === "mensual"
                     ? "Mensual"
-                    : c === "semestral"
-                    ? `Semestral (-${DESCUENTO_SEMESTRAL_PORCENTAJE}%)`
-                    : `Anual (-${DESCUENTO_ANUAL_PORCENTAJE}%)`}
+                    : c === "trimestral"
+                      ? `Trimestral (-${DESCUENTO_TRIMESTRAL_PORCENTAJE}%)`
+                      : c === "semestral"
+                        ? `Semestral (-${DESCUENTO_SEMESTRAL_PORCENTAJE}%)`
+                        : `Anual (-${DESCUENTO_ANUAL_PORCENTAJE}%)`}
                 </button>
               ))}
             </div>
@@ -553,7 +547,9 @@ function registroView({
                       </div>
                       <div className="text-right">
                         <div className="text-base font-semibold text-[color:var(--color-text-primary)]">
-                          {precio === 0 ? "Gratis" : formatearMoneda(precio, "NI").replace("C$", "$")}
+                          {precio === 0
+                            ? "Gratis"
+                            : formatearMoneda(precio, "NI").replace("C$", "$")}
                         </div>
                         {precio > 0 && (
                           <div className="text-[11px] text-[color:var(--color-text-muted)]">
@@ -626,7 +622,6 @@ function registroView({
             </div>
           </div>
         )}
-
       </div>
 
       <p className="mt-6 text-center text-small text-[color:var(--color-text-muted)]">

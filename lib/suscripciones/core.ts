@@ -1,4 +1,5 @@
 import "server-only";
+import { finPeriodo } from "./periodos";
 
 import { and, count, eq, gte, inArray, isNull, lt } from "drizzle-orm";
 import { db, dbConEmpresa } from "@/lib/db";
@@ -15,41 +16,17 @@ import {
   ventas,
 } from "@/lib/db/schema";
 import type { TX } from "@/lib/contabilidad/helpers";
-import {
-  DIAS_TRIAL_PLAN_PAGO,
-  DIAS_VIGENCIA_DEMO,
-  getPlan,
-  type Plan,
-  type PlanId,
-} from "@/lib/pricing";
+import { getPlan, type Plan, type PlanId } from "@/lib/pricing";
 import {
   leerCodigoReferidoDesdeCookie,
   normalizarCodigoReferido,
   notificarVentaReferida,
 } from "@/lib/referrals/atria-vendedores";
 
-export type Ciclo = "mensual" | "semestral" | "anual";
+export type Ciclo = import("@/lib/pricing").CicloFacturacion;
 export type TipoComisionReferido = "primera" | "renovacion";
 
-export function finPeriodo(inicio: Date, planId: PlanId, ciclo: Ciclo): Date {
-  const fin = new Date(inicio);
-  if (planId === "demo") {
-    fin.setDate(fin.getDate() + DIAS_VIGENCIA_DEMO);
-  } else if (ciclo === "anual") {
-    fin.setFullYear(fin.getFullYear() + 1);
-  } else if (ciclo === "semestral") {
-    fin.setMonth(fin.getMonth() + 6);
-  } else {
-    fin.setMonth(fin.getMonth() + 1);
-  }
-  return fin;
-}
-
-export function finTrialPlanPago(inicio: Date): Date {
-  const fin = new Date(inicio);
-  fin.setDate(fin.getDate() + DIAS_TRIAL_PLAN_PAGO);
-  return fin;
-}
+export { finPeriodo, finTrialPlanPago } from "./periodos";
 
 export function rangoMesActual(): [Date, Date] {
   const ahora = new Date();
@@ -218,12 +195,7 @@ export async function validarUsoActual(
   return { ok: true };
 }
 
-function limite(
-  label: string,
-  usado: number,
-  base: number | null,
-  extras = 0,
-): string | null {
+function limite(label: string, usado: number, base: number | null, extras = 0): string | null {
   if (base === null) return null;
   const permitido = base + extras;
   return usado <= permitido ? null : `tienes ${usado} ${label} y el limite es ${permitido}`;
@@ -407,7 +379,10 @@ export async function notificarCambioReferido(input: {
     .update(referidosPagos)
     .set({
       estadoNotificacion: "fallido",
-      errorNotificacion: [resultado.code, resultado.error].filter(Boolean).join(": ").slice(0, 1000),
+      errorNotificacion: [resultado.code, resultado.error]
+        .filter(Boolean)
+        .join(": ")
+        .slice(0, 1000),
       actualizadoEn: new Date(),
     })
     .where(eq(referidosPagos.pagoSuscripcionId, input.pagoSuscripcionId));

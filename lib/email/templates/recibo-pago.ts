@@ -1,3 +1,4 @@
+import { ETIQUETAS_CICLO } from "@/lib/pricing";
 import {
   formatearFechaLarga,
   formatearMontoUSD,
@@ -39,7 +40,7 @@ function totalFila(label: string, valor: string, opts: { fuerte?: boolean } = {}
 export function reciboPagoHtml(recibo: ReciboData): string {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://atria.app";
   const soporte = process.env.RESEND_REPLY_TO_EMAIL || "soporte@arca.onl";
-  const cicloTexto = recibo.ciclo === "anual" ? "Anual" : "Mensual";
+  const cicloTexto = ETIQUETAS_CICLO[recibo.ciclo];
   const monto = formatearMontoUSD(recibo.monto, recibo.moneda);
   const cero = formatearMontoUSD(0, recibo.moneda);
 
@@ -202,7 +203,7 @@ export function reciboPagoHtml(recibo: ReciboData): string {
 }
 
 export function reciboPagoTexto(recibo: ReciboData): string {
-  const cicloTexto = recibo.ciclo === "anual" ? "Anual" : "Mensual";
+  const cicloTexto = ETIQUETAS_CICLO[recibo.ciclo];
   const monto = formatearMontoUSD(recibo.monto, recibo.moneda);
   const cero = formatearMontoUSD(0, recibo.moneda);
   return [

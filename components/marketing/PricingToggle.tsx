@@ -4,64 +4,27 @@ import { useState } from "react";
 import Link from "next/link";
 import { Check, Sparkles } from "lucide-react";
 import {
+  CICLOS_FACTURACION,
+  ETIQUETAS_CICLO,
+  DESCUENTO_TRIMESTRAL_PORCENTAJE,
+  type CicloFacturacion,
   DESCUENTO_SEMESTRAL_PORCENTAJE,
   DIAS_TRIAL_PLAN_PAGO,
   PLANES_ARRAY,
   descripcionTotalAnualPlan,
-  descripcionLimiteIA,
   precioMensualizadoPlan,
 } from "@/lib/pricing";
+import { VENTAJAS_POR_PLAN } from "@/lib/marketing/planBenefits";
 import { cn } from "@/lib/utils";
 
-const VENTAJAS_POR_PLAN: Record<string, string[]> = {
-  demo: [
-    "Punto de venta completo",
-    "Hasta 25 productos",
-    "Hasta 50 transacciones al mes",
-    "Hasta 20 clientes",
-    "Hasta 10 facturas al mes",
-    "1 sucursal",
-    "1 usuario",
-    descripcionLimiteIA("demo"),
-  ],
-  pro: [
-    "15 dias gratis antes de pagar",
-    "Todo en Demo, sin limites de productos",
-    descripcionLimiteIA("pro"),
-    "Contabilidad de partida doble automatica",
-    "Nomina incluida para tu equipo",
-    "Cotizaciones y notas de credito",
-    "Cuentas por cobrar y por pagar",
-    "Gestion de proveedores y compras",
-    "Roles y permisos granulares",
-    "Reportes avanzados y exportacion",
-    "7 usuarios incluidos ($5/mes c/u extra)",
-    "Soporte por chat",
-  ],
-  enterprise: [
-    "15 dias gratis antes de pagar",
-    "Todo en Pro para operacion corporativa",
-    "Multi-sucursal (5 incluidas, +$30/mes c/u)",
-    "Contabilidad consolidada por sucursal",
-    "Transferencias de inventario entre sucursales",
-    descripcionLimiteIA("enterprise"),
-    "20 usuarios incluidos ($5/mes c/u extra)",
-    "API REST completa y webhooks",
-    "Auditoria detallada y rol Auditor",
-    "White label y exportacion de datos",
-    "Soporte 24/7 + gerente de cuenta",
-    "Onboarding 1-a-1 y SLA 99.9%",
-  ],
-};
-
 export function PricingToggle() {
-  const [ciclo, setCiclo] = useState<"mensual" | "semestral" | "anual">("mensual");
+  const [ciclo, setCiclo] = useState<CicloFacturacion>("mensual");
 
   return (
     <div>
-      <div className="flex items-center justify-center gap-3">
-        <div className="inline-flex rounded-full border border-white/15 bg-[#1b0d31]/90 p-1">
-          {(["mensual", "semestral", "anual"] as const).map((c) => (
+      <div className="flex flex-wrap items-center justify-center gap-3">
+        <div className="inline-flex flex-wrap justify-center rounded-full border border-white/15 bg-[#1b0d31]/90 p-1">
+          {CICLOS_FACTURACION.map((c) => (
             <button
               key={c}
               type="button"
@@ -73,7 +36,7 @@ export function PricingToggle() {
                   : "text-white/60 hover:text-white",
               )}
             >
-              {c === "mensual" ? "Mensual" : c === "semestral" ? "Semestral" : "Anual"}
+              {ETIQUETAS_CICLO[c]}
             </button>
           ))}
         </div>
@@ -81,6 +44,11 @@ export function PricingToggle() {
           {ciclo === "anual" && (
             <span className="rounded-full bg-[#052e1b] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-[#34d399]">
               Hasta $269 de descuento
+            </span>
+          )}
+          {ciclo === "trimestral" && (
+            <span className="text-[12px] text-white">
+              Ahorra {DESCUENTO_TRIMESTRAL_PORCENTAJE}%
             </span>
           )}
           {ciclo === "semestral" && (
@@ -147,12 +115,20 @@ export function PricingToggle() {
                 )}
                 {ciclo === "anual" && p.precioAnual > 0 && (
                   <p className="mt-1 text-[12px] text-white/45">
-                    {DIAS_TRIAL_PLAN_PAGO} dias gratis. Luego facturado anual: ${p.precioAnual.toFixed(2)}
+                    {DIAS_TRIAL_PLAN_PAGO} dias gratis. Luego facturado anual: $
+                    {p.precioAnual.toFixed(2)}
+                  </p>
+                )}
+                {ciclo === "trimestral" && p.precioTrimestral > 0 && (
+                  <p className="mt-1 text-[12px] text-white/45">
+                    {DIAS_TRIAL_PLAN_PAGO} dias gratis. Luego facturado trimestral: $
+                    {p.precioTrimestral.toFixed(2)}
                   </p>
                 )}
                 {ciclo === "semestral" && p.precioSemestral > 0 && (
                   <p className="mt-1 text-[12px] text-white/45">
-                    {DIAS_TRIAL_PLAN_PAGO} dias gratis. Luego facturado semestral: ${p.precioSemestral.toFixed(2)}
+                    {DIAS_TRIAL_PLAN_PAGO} dias gratis. Luego facturado semestral: $
+                    {p.precioSemestral.toFixed(2)}
                   </p>
                 )}
                 {ciclo === "mensual" && p.precioMensual > 0 && (

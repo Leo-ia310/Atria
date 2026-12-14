@@ -13,7 +13,7 @@ import {
 import { requireSession } from "@/lib/actions/session-helpers";
 import { asegurarPlanes } from "@/lib/actions/registro";
 import { validarAccion } from "@/lib/server-access";
-import { getPlan, type PlanId } from "@/lib/pricing";
+import { getPlan, importePeriodoPlan, type PlanId } from "@/lib/pricing";
 import {
   activarSuscripcion,
   notificarCambioReferido,
@@ -51,9 +51,7 @@ type ResultadoCaptura =
 
 async function precioAPagar(planId: PlanId, ciclo: Ciclo): Promise<number> {
   const plan = getPlan(planId);
-  if (ciclo === "anual") return plan.precioAnual;
-  if (ciclo === "semestral") return plan.precioSemestral;
-  return plan.precioMensual;
+  return importePeriodoPlan(plan, ciclo);
 }
 
 function dedupeEmails(...emails: (string | null | undefined)[]): string[] {

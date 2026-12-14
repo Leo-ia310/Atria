@@ -78,7 +78,7 @@ export const registroAdminSchema = z
 
 export const registroPlanSchema = z.object({
   planId: z.enum(["demo", "pro", "enterprise"]),
-  ciclo: z.enum(["mensual", "semestral", "anual"]).default("mensual"),
+  ciclo: z.enum(["mensual", "trimestral", "semestral", "anual"]).default("mensual"),
 });
 
 export const registroCompletoSchema = z.object({
