@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { Icon, DashboardPreview, type IconName } from "@/components/marketing/LandingPreview";
+import { LandingNav } from "@/components/marketing/LandingNav";
 import { LandingPricing } from "@/components/marketing/LandingPricing";
 import { LandingCookieNotice } from "@/components/marketing/LandingCookieNotice";
 import {
@@ -298,28 +299,7 @@ export function Landing() {
           </div>
         </div>
       )}
-      <header className={`navbar ${navHidden ? "nav-hidden" : ""}`}>
-        <div className="nav-inner">
-          <Logo />
-          <nav aria-label="Navegación principal">
-            <Link href="#soluciones">Soluciones</Link>
-            <Link href="#caracteristicas">Características</Link>
-            <Link href="#modulos">Módulos</Link>
-            <Link href="#calculadora">Calculadora</Link>
-            <Link href="#precios">Precios</Link>
-            <Link href="/reseller">Reseller</Link>
-            <Link href="#preguntas">FAQ</Link>
-          </nav>
-          <div className="nav-actions">
-            <Link className="login-link" href="/login">
-              Iniciar sesión
-            </Link>
-            <Link className="button button-lavender button-small" href="#precios">
-              Empieza gratis
-            </Link>
-          </div>
-        </div>
-      </header>
+      <LandingNav hidden={navHidden} logo={<Logo />} />
 
       <section className="hero">
         <div className="ambient-grid" />

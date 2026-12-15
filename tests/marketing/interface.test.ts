@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import postcss from "postcss";
+import { LandingNav } from "../../components/marketing/LandingNav";
 import { LandingPricing } from "../../components/marketing/LandingPricing";
 import {
   LandingCalculator,
@@ -70,4 +71,24 @@ describe("nueva landing de marketing", () => {
     assert.match(landing, /<LandingCookieNotice/);
     assert.doesNotMatch(landing + sections, /https:\/\/arca\.onl/);
   });
+});
+
+it("conecta el menú móvil con su navegación y conserva el acceso al login", () => {
+  const html = renderToStaticMarkup(createElement(LandingNav, { hidden: false, logo: "ARCA" }));
+  assert.match(html, /aria-label="Abrir menú"/);
+  assert.match(html, /aria-expanded="false"/);
+  assert.match(html, /aria-controls="landing-navigation"/);
+  assert.match(html, /id="landing-navigation"/);
+  for (const href of [
+    "#soluciones",
+    "#caracteristicas",
+    "#modulos",
+    "#calculadora",
+    "#precios",
+    "/reseller",
+    "#preguntas",
+    "/login",
+  ]) {
+    assert.ok(html.includes('href="' + href + '"'), href);
+  }
 });
