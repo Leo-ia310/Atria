@@ -166,7 +166,7 @@ export async function POST(request: Request) {
 
   return Response.json({
     ok: true,
-    bootstrap: await desktopBootstrap({ ...user, email: user.email, rolId: user.rolId }, listaSucursales.map((s) => s.id), { deviceId }),
+    bootstrap: (body as {clientProfile?:unknown}).clientProfile === "mobile-v1" ? null : await desktopBootstrap({ ...user, email: user.email, rolId: user.rolId }, listaSucursales.map((s) => s.id), { deviceId }),
     user: {
       id: user.id,
       empresaId: user.empresaId,

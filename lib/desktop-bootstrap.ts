@@ -15,11 +15,12 @@ import {loadNotificationBranches} from "./layout-notification-query";
 import {normalizarPoliticasNegocio,sumarDiasIso} from "./politicas-negocio";
 
 /** Initial offline catalog. Reads remain scoped to the authenticated company. */
-export async function desktopBootstrap(user: SessionUser, sucursalIds: string[], options?: { deviceId: string; cursor?: string; pendingKeys?: string[] }) {
+export async function desktopBootstrap(user: SessionUser, sucursalIds: string[], options?: { deviceId: string; cursor?: string; pendingKeys?: string[]; clientProfile?: "mobile-v1" }) {
   const access = await getAccessContext(user);
+  const mobile=options?.clientProfile==="mobile-v1";
   if (access.suscripcionBloqueada) throw new Error("La suscripcion no permite descargar datos.");
   const branches = sql`ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(sucursalIds)}::jsonb)::uuid)`;
-  const scopeHash = desktopScopeHash([20,sucursalIds.slice().sort(), user.rolId, access.permisos.slice().sort(), access.esAdminEmpresa, access.plan, access.suscripcionBloqueada]);
+  const scopeHash = desktopScopeHash([20,sucursalIds.slice().sort(), user.rolId, access.permisos.slice().sort(), access.esAdminEmpresa, access.plan, access.suscripcionBloqueada,...(mobile?["mobile-v1"]:[])]);
   const cursorScope = { empresaId: user.empresaId, userId: user.id, deviceId: options?.deviceId ?? "", scopeHash };
   const previous = options?.cursor ? readDesktopCursor(options.cursor, cursorScope) : null;
   return dbSuperAdmin(async (tx) => {
@@ -34,6 +35,7 @@ export async function desktopBootstrap(user: SessionUser, sucursalIds: string[],
     for(const row of receiptRows){try{receipts.push({...row,result:await recoverDesktopReceipt(tx,user,options!.deviceId,sucursalIds,row as unknown as StoredReceipt)});}catch{ /* Revoked or incomplete receipt stays pending on its original device. */ }}
     const logRows = previous ? [...await tx.execute(sql`select seq::text,entity_type,entity_id,deleted from desktop_change_log
       where empresa_id=${user.empresaId}::uuid and seq > ${previous.after}::bigint
+      and (${!mobile} or entity_type=any(ARRAY(select jsonb_array_elements_text(${JSON.stringify(['empresa_config','sucursales','cajas','productos','clientes','impuestos','formas_pago','proveedores','ventas','venta_detalle','pagos_venta','movimientos_inventario','inventario_base','inventario_almacenes','facturas','cuentas_por_cobrar','cuentas_por_pagar','compras','compra_detalle','sesiones_caja','caja_movimientos','caja_revisiones','cuentas_financieras','periodos_contables','transferencias_pendientes','abonos_cliente','pagos_proveedor'])}::jsonb))))
       and change_tx >= ${previous.snapshot.split(":")[0]}::xid8
       and not pg_visible_in_snapshot(change_tx,${previous.snapshot}::pg_snapshot)
       and pg_visible_in_snapshot(change_tx,${until}::pg_snapshot) order by desktop_change_log.seq limit 201`)] : [];
@@ -84,7 +86,7 @@ export async function desktopBootstrap(user: SessionUser, sucursalIds: string[],
     const puedeVentas = puedeAccederModulo(access, "ventas");
     const transferencias_pendientes=(puedeVentas||puedeAccederModulo(access,"cxc")||puedeAccederModulo(access,"tesoreria"))?await query("transferencias_pendientes",sql`select t.*,v.numero as numero_venta,c.nombre as cliente_nombre from transferencias_pendientes t join ventas v on v.id=t.venta_id and v.empresa_id=t.empresa_id left join clientes c on c.id=v.cliente_id and c.empresa_id=t.empresa_id where t.empresa_id=${user.empresaId}::uuid and t.sucursal_id=any(${branches})`):[];
     const ventas = puedeVentas ? await query("ventas", sql`select id, empresa_id, sucursal_id, sesion_caja_id,
-      cliente_id, numero as numero_local, numero as numero_servidor, fecha, estado, subtotal,
+      cliente_id, numero as numero_local, numero as numero_servidor, es_credito, fecha, estado, subtotal,
       descuento, impuesto, total, costo_total, usuario_id, 'web:' || id::text as idempotency_key
       from ventas where empresa_id = ${user.empresaId}::uuid and sucursal_id = any(${branches})`) : [];
     const venta_detalle = puedeVentas ? await query("venta_detalle", sql`select d.id, v.empresa_id, d.venta_id,
@@ -129,30 +131,32 @@ export async function desktopBootstrap(user: SessionUser, sucursalIds: string[],
       from facturas f join ventas v on v.id = f.venta_id
       where f.empresa_id = ${user.empresaId}::uuid and v.sucursal_id = any(${branches})`) : [];
     const cuentas_por_cobrar = puedeAccederModulo(access, "cxc") ? await query("cuentas_por_cobrar", sql`select c.id,
-      c.empresa_id, c.cliente_id, c.venta_id, c.fecha_emision, c.fecha_vencimiento, c.monto,
+      c.empresa_id, v.sucursal_id, v.numero as numero_factura, c.cliente_id, c.venta_id, c.fecha_emision, c.fecha_vencimiento, c.monto,
       c.saldo, c.estado, c.notas, c.creado_en from cuentas_por_cobrar c left join ventas v on v.id = c.venta_id
       where c.empresa_id = ${user.empresaId}::uuid and (c.venta_id is null or v.sucursal_id = any(${branches}))`) : [];
     const cuentas_por_pagar = puedeAccederModulo(access, "cxp") ? await query("cuentas_por_pagar", sql`select c.id,
-      c.empresa_id, c.proveedor_id, c.compra_id, c.fecha_emision, c.fecha_vencimiento, c.monto,
+      c.empresa_id, p.sucursal_id, p.numero_factura, c.proveedor_id, c.compra_id, c.fecha_emision, c.fecha_vencimiento, c.monto,
       c.saldo, c.estado, c.notas, c.creado_en from cuentas_por_pagar c left join compras p on p.id = c.compra_id
       where c.empresa_id = ${user.empresaId}::uuid and (c.compra_id is null or p.sucursal_id = any(${branches}))`) : [];
-    const catalogo_cuentas = (puedeAccederModulo(access, "contabilidad") || puedeAccederModulo(access, "tesoreria")) ? await query("catalogo_cuentas", sql`select id,
+    const abonos_cliente=mobile&&puedeAccederModulo(access,"cxc")&&(!previous||changes.cuentas_por_cobrar?.length||receipts.length) ? [...await tx.execute(sql`select a.id,a.empresa_id,v.sucursal_id,a.cxc_id,a.fecha,a.monto,a.referencia,a.asiento_id from abonos_cliente a join cuentas_por_cobrar c on c.id=a.cxc_id and c.empresa_id=a.empresa_id join ventas v on v.id=c.venta_id and v.empresa_id=a.empresa_id where a.empresa_id=${user.empresaId}::uuid and v.sucursal_id=any(${branches})`)] : [];
+    const pagos_proveedor=mobile&&puedeAccederModulo(access,"cxp")&&(!previous||changes.cuentas_por_pagar?.length||receipts.length) ? [...await tx.execute(sql`select a.id,a.empresa_id,p.sucursal_id,a.cxp_id,a.fecha,a.monto,a.referencia,a.asiento_id from pagos_proveedor a join cuentas_por_pagar c on c.id=a.cxp_id and c.empresa_id=a.empresa_id join compras p on p.id=c.compra_id and p.empresa_id=a.empresa_id where a.empresa_id=${user.empresaId}::uuid and p.sucursal_id=any(${branches})`)] : [];
+    const catalogo_cuentas = !mobile && (puedeAccederModulo(access, "contabilidad") || puedeAccederModulo(access, "tesoreria")) ? await query("catalogo_cuentas", sql`select id,
       empresa_id, padre_id, codigo, nombre, tipo, naturaleza, nivel, es_detalle, permite_movimiento, activa
       from catalogo_cuentas where empresa_id = ${user.empresaId}::uuid`) : [];
-    const periodos_contables = puedeAccederModulo(access, "contabilidad") ? await query("periodos_contables", sql`select id,
+    const periodos_contables = (puedeAccederModulo(access, "contabilidad") || mobile) ? await query("periodos_contables", sql`select id,
       empresa_id, anio, mes, fecha_inicio, fecha_fin, cerrado_en, estado from periodos_contables where empresa_id = ${user.empresaId}::uuid`) : [];
-    const asientos_contables = puedeAccederModulo(access, "contabilidad") ? await query("asientos_contables", sql`select id,
+    const asientos_contables = !mobile && puedeAccederModulo(access, "contabilidad") ? await query("asientos_contables", sql`select id,
       empresa_id, sucursal_id, periodo_id, numero, fecha, concepto, origen, referencia_tabla, referencia_id,
       total_debe, total_haber, estado, usuario_id from asientos_contables
       where empresa_id = ${user.empresaId}::uuid and (sucursal_id is null or sucursal_id = any(${branches}))`) : [];
-    const asiento_partidas = puedeAccederModulo(access, "contabilidad") ? await query("asiento_partidas", sql`select p.id,
+    const asiento_partidas = !mobile && puedeAccederModulo(access, "contabilidad") ? await query("asiento_partidas", sql`select p.id,
       a.empresa_id, p.asiento_id, p.cuenta_id, p.descripcion, p.debe, p.haber, p.orden
       from asiento_partidas p join asientos_contables a on a.id = p.asiento_id
       where a.empresa_id = ${user.empresaId}::uuid and (a.sucursal_id is null or a.sucursal_id = any(${branches}))`) : [];
     const compras = puedeAccederModulo(access, "compras") ? await query("compras", sql`select c.id, c.empresa_id,
       coalesce(c.sucursal_id, a.sucursal_id)::text as sucursal_id, c.proveedor_id,
       coalesce(c.numero_factura, c.id::text) as numero_local, c.numero_factura, c.fecha, c.estado, c.subtotal, c.impuesto,
-      c.total, c.usuario_id, 'web:' || c.id::text as idempotency_key
+      c.total, c.es_credito, c.usuario_id, 'web:' || c.id::text as idempotency_key
       from compras c join almacenes a on a.id = c.almacen_id
       where c.empresa_id = ${user.empresaId}::uuid and coalesce(c.sucursal_id, a.sucursal_id) = any(${branches})`) : [];
     const compra_detalle = puedeAccederModulo(access, "compras") ? await query("compra_detalle", sql`select d.id,
@@ -171,14 +175,14 @@ export async function desktopBootstrap(user: SessionUser, sucursalIds: string[],
     const caja_revisiones=(puedeAccederModulo(access,"caja")||puedeAccederModulo(access,"pos"))?await query("caja_revisiones",sql`
       select id,empresa_id,sucursal_id,sesion_id,movimiento_id,motivo,resuelta_en,resuelta_por,resolucion
       from caja_revisiones where empresa_id=${user.empresaId}::uuid and sucursal_id=any(${branches})`):[];
-    const cuentas_financieras = puedeAccederModulo(access, "tesoreria") ? await query("cuentas_financieras", cuentasConSaldoContableQuery(user.empresaId,sucursalIds)) : [];
-    const gastos = puedeAccederModulo(access, "tesoreria") ? await query("gastos", sql`select g.id, g.empresa_id,
+    const cuentas_financieras = mobile && puedeAccederModulo(access,"cxp") ? await query("cuentas_financieras",sql`select id,empresa_id,sucursal_id,nombre,tipo,activa as activo from cuentas_financieras where empresa_id=${user.empresaId}::uuid and tipo='caja' and activa=true and (sucursal_id is null or sucursal_id=any(${branches}))`) : puedeAccederModulo(access, "tesoreria") ? await query("cuentas_financieras", cuentasConSaldoContableQuery(user.empresaId,sucursalIds)) : [];
+    const gastos = !mobile && puedeAccederModulo(access, "tesoreria") ? await query("gastos", sql`select g.id, g.empresa_id,
       coalesce(g.sucursal_id::text, '') as sucursal_id, coalesce(g.cuenta_financiera_id::text, '') as cuenta_id,
       c.nombre as categoria, g.descripcion, g.total as monto, g.fecha, g.usuario_id
       from gastos g join categorias_gasto c on c.id = g.categoria_id
       where g.empresa_id = ${user.empresaId}::uuid and (g.sucursal_id is null or g.sucursal_id = any(${branches}))`) : [];
     const rrhh: Record<string, unknown[]> = {};
-    if (puedeAccederModulo(access, "rrhh") && access.esAdminEmpresa) {
+    if (!mobile && puedeAccederModulo(access, "rrhh") && access.esAdminEmpresa) {
       rrhh.empleados = [...await query("rrhh.empleados", sql`select * from empleados where empresa_id = ${user.empresaId}::uuid and eliminado_en is null and (sucursal_id is null or sucursal_id = any(${branches}))`)];
       rrhh.asistencia = [...await query("rrhh.asistencia", sql`select a.*, e.nombres || ' ' || e.apellidos as empleado from asistencias a join empleados e on e.id = a.empleado_id where a.empresa_id = ${user.empresaId}::uuid and e.empresa_id=${user.empresaId}::uuid and e.eliminado_en is null and (e.sucursal_id is null or e.sucursal_id = any(${branches}))`)];
       rrhh.nomina = [...await query("rrhh.nomina", sql`select * from nominas where empresa_id = ${user.empresaId}::uuid`)];
@@ -192,25 +196,25 @@ export async function desktopBootstrap(user: SessionUser, sucursalIds: string[],
       rrhh.colillas = await query("rrhh.colillas", sql`select c.id,c.nomina_id,c.nomina_detalle_id,c.snapshot from nomina_colillas c join empleados e on e.id=c.empleado_id where c.empresa_id=${user.empresaId}::uuid and e.empresa_id=${user.empresaId}::uuid and (e.sucursal_id is null or e.sucursal_id=any(${branches}))`);
     }
     const settings: Record<string,unknown[]> = {};
-    if(puedeAccederModulo(access,'ventas')||puedeAccederModulo(access,'reportes'))settings.ajustes_comerciales=await query('settings.ajustes_comerciales',commercialAdjustmentQuery(user.empresaId,sucursalIds));
+    if(!mobile&&(puedeAccederModulo(access,'ventas')||puedeAccederModulo(access,'reportes')))settings.ajustes_comerciales=await query('settings.ajustes_comerciales',commercialAdjustmentQuery(user.empresaId,sucursalIds));
     const [policyRow]=await tx.execute(sql`select valor from configuraciones where empresa_id=${user.empresaId}::uuid and clave='politicas_negocio' limit 1`);
     const policy=normalizarPoliticasNegocio(policyRow?.valor),today=new Date().toISOString().slice(0,10);
     settings.operativas=[{id:user.empresaId,diasCreditoClienteDefault:policy.diasCreditoClienteDefault,diasCreditoProveedorDefault:policy.diasCreditoProveedorDefault}];
-    settings.notificaciones=(await loadNotificationBranches(tx,user.empresaId,sucursalIds,sumarDiasIso(today,-policy.diasGraciaCobroCliente),sumarDiasIso(today,-policy.diasGraciaPagoProveedor),puedeAccederModulo(access,"cxc"),puedeAccederModulo(access,"cxp"),puedeAccederModulo(access,"rrhh")&&access.esAdminEmpresa,true)).map(row=>({...row,id:row.sucursalId??"unassigned",sucursal_id:row.sucursalId}));
-    if(puedeAccederModulo(access,"tesoreria")) {
+    if(!mobile) settings.notificaciones=(await loadNotificationBranches(tx,user.empresaId,sucursalIds,sumarDiasIso(today,-policy.diasGraciaCobroCliente),sumarDiasIso(today,-policy.diasGraciaPagoProveedor),puedeAccederModulo(access,"cxc"),puedeAccederModulo(access,"cxp"),puedeAccederModulo(access,"rrhh")&&access.esAdminEmpresa,true)).map(row=>({...row,id:row.sucursalId??"unassigned",sucursal_id:row.sucursalId}));
+    if(!mobile&&puedeAccederModulo(access,"tesoreria")) {
       settings.cuentas=await query("settings.cuentas",cuentasConSaldoContableQuery(user.empresaId,sucursalIds));
       settings.gastos_categorias=await query("settings.gastos_categorias",sql`select id,empresa_id,nombre,cuenta_contable_id,activa from categorias_gasto where empresa_id=${user.empresaId}::uuid`);
       settings.gastos_recurrentes=await query("settings.gastos_recurrentes",sql`select r.*,c.nombre as categoria,f.nombre as cuenta from gastos_recurrentes r join categorias_gasto c on c.id=r.categoria_id and c.empresa_id=r.empresa_id join cuentas_financieras f on f.id=r.cuenta_financiera_id and f.empresa_id=r.empresa_id where r.empresa_id=${user.empresaId}::uuid and (r.sucursal_id is null or r.sucursal_id=any(${branches}))`);
       settings.gastos_detalles=await query("settings.gastos_detalles",sql`select g.id,g.empresa_id,g.sucursal_id,g.categoria_id,c.nombre as categoria,g.cuenta_financiera_id,f.nombre as cuenta,g.fecha,g.descripcion,g.referencia,g.subtotal,g.impuesto,g.total,g.asiento_id,g.recurrente_id from gastos g join categorias_gasto c on c.id=g.categoria_id and c.empresa_id=g.empresa_id join cuentas_financieras f on f.id=g.cuenta_financiera_id and f.empresa_id=g.empresa_id where g.empresa_id=${user.empresaId}::uuid and (g.sucursal_id is null or g.sucursal_id=any(${branches}))`);
     }
-    if(puedeAccederModulo(access,"inventario"))settings.inventario_catalogos=[{id:user.empresaId,presentaciones_disponibles:unitSchema.ready,
+    if(!mobile&&puedeAccederModulo(access,"inventario"))settings.inventario_catalogos=[{id:user.empresaId,presentaciones_disponibles:unitSchema.ready,
       categorias:[...await tx.execute(sql`select id,nombre from categorias where empresa_id=${user.empresaId}::uuid`)],
       marcas:[...await tx.execute(sql`select id,nombre from marcas where empresa_id=${user.empresaId}::uuid`)],
       unidades:[...await tx.execute(sql`select id,nombre,codigo from unidades_medida where empresa_id=${user.empresaId}::uuid and codigo not like 'PRS_%'`)],
       impuestos:[...await tx.execute(sql`select id,nombre from impuestos where empresa_id=${user.empresaId}::uuid and activo=true`)],
       fiscales:[...await tx.execute(sql`select codigo as id,nombre from codigos_producto_fiscal where empresa_id=${user.empresaId}::uuid`)]}];
     settings.access=previous?[]:[{id:user.id,can_manage:puedeAccederModulo(access,"configuracion")&&access.esAdminEmpresa}];
-    if (puedeAccederModulo(access,"configuracion") && access.esAdminEmpresa) {
+    if (!mobile && puedeAccederModulo(access,"configuracion") && access.esAdminEmpresa) {
       settings.empresa = await query("settings.empresa",sql`select id,razon_social,nombre_comercial,identificacion_fiscal,pais,moneda,direccion,telefono,tipo_empresa,vertical_empresa from empresas where id=${user.empresaId}::uuid`);
       settings.empresa=settings.empresa.map((value)=>{const row=value as Record<string,unknown>;return {...row,tasa_seguridad_social:TASA_SEGURIDAD_SOCIAL[row.pais as PaisCodigo]??0};});
       settings.usuarios = await query("settings.usuarios",sql`select id,nombre,email,rol_id,activo from usuarios where empresa_id=${user.empresaId}::uuid and eliminado_en is null`);
@@ -232,7 +236,8 @@ export async function desktopBootstrap(user: SessionUser, sucursalIds: string[],
         .filter((row) => returned.has(`${String(row.entity_type)}:${String(row.entity_id)}`))
         .map((row) => ({ table: String(row.entity_type), id: String(row.entity_id), version: String(row.version) }));
     const tombstones = page.filter((row) => !returned.has(`${String(row.entity_type)}:${String(row.entity_id)}`)).map((row) => ({ table: String(row.entity_type), id: String(row.entity_id), version: String(row.seq) }));
-    return { empresaId: user.empresaId, capabilities:["inventory_movements_v1","purchase_form_v1",...(unitSchema.ready?["product_presentations_v1"]:[])], delta: Boolean(previous), serverCursor: options ? signDesktopCursor(state, cursorScope) : null, hasMore, tombstones, versions,
+    const catalogStats=mobile&&(puedeAccederModulo(access,"inventario")||puedeAccederModulo(access,"pos")) ? (await tx.execute(sql`select count(*) filter(where activo and eliminado_en is null)::int as productos_activos from productos where empresa_id=${user.empresaId}::uuid`))[0] : undefined;
+    return { empresaId: user.empresaId, catalogStats, abonos_cliente, pagos_proveedor, capabilities:["inventory_movements_v1","purchase_form_v1",...(unitSchema.ready?["product_presentations_v1"]:[])], delta: Boolean(previous), serverCursor: options ? signDesktopCursor(state, cursorScope) : null, hasMore, tombstones, versions,
       confirmedOperations: receipts.map((row) => ({ id:String(row.operation_id), result:row.result })),
       empresa_config: empresa && (!previous || changes.empresa_config?.includes(user.empresaId)) ? [empresa] : [], sucursales, cajas, rrhh, settings, compras, compra_detalle, sesiones_caja, caja_movimientos,caja_revisiones, cuentas_financieras, gastos,
       productos, clientes, impuestos, formas_pago, proveedores, ventas, venta_detalle, pagos_venta, movimientos_inventario, inventario_base, inventario_almacenes,transferencias_pendientes,
