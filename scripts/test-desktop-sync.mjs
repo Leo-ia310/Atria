@@ -62,6 +62,7 @@ try {
   const open=op("sesion_caja",{cajaId:cash,fondoInicial:0});
   await applyDesktopOperation(user,device1,[branch],open);
   if(process.argv.includes("--purchase-form-only")){const {checkPurchaseForm}=await import('./check-purchase-form.mjs');await checkPurchaseForm({db,s,sql,user,branch,warehouse,product,account,day,op,applyDesktopOperation,device1,device2});process.argv.push('--skip-normal-units');}
+  if(process.argv.includes("--mobile-only")){const {checkMobile}=await import("./check-mobile.mjs");await checkMobile({db,s,sql,user,branch,warehouse,product,method,account,cash,open,day,device1,device2,accounts,CUENTAS_CLAVE});process.argv.push("--skip-normal-units");}
   if(process.argv.includes("--periods-only")){
     const {checkPeriodAutomation}=await import('./check-period-automation.mjs');await checkPeriodAutomation({db,s,sql,user,product,branch,warehouse,day,op,applyDesktopOperation,device1});process.argv.push('--skip-normal-units');
   }

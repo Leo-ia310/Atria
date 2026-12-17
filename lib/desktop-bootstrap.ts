@@ -195,6 +195,7 @@ export async function desktopBootstrap(user: SessionUser, sucursalIds: string[],
     if(puedeAccederModulo(access,'ventas')||puedeAccederModulo(access,'reportes'))settings.ajustes_comerciales=await query('settings.ajustes_comerciales',commercialAdjustmentQuery(user.empresaId,sucursalIds));
     const [policyRow]=await tx.execute(sql`select valor from configuraciones where empresa_id=${user.empresaId}::uuid and clave='politicas_negocio' limit 1`);
     const policy=normalizarPoliticasNegocio(policyRow?.valor),today=new Date().toISOString().slice(0,10);
+    settings.operativas=[{id:user.empresaId,diasCreditoClienteDefault:policy.diasCreditoClienteDefault,diasCreditoProveedorDefault:policy.diasCreditoProveedorDefault}];
     settings.notificaciones=(await loadNotificationBranches(tx,user.empresaId,sucursalIds,sumarDiasIso(today,-policy.diasGraciaCobroCliente),sumarDiasIso(today,-policy.diasGraciaPagoProveedor),puedeAccederModulo(access,"cxc"),puedeAccederModulo(access,"cxp"),puedeAccederModulo(access,"rrhh")&&access.esAdminEmpresa,true)).map(row=>({...row,id:row.sucursalId??"unassigned",sucursal_id:row.sucursalId}));
     if(puedeAccederModulo(access,"tesoreria")) {
       settings.cuentas=await query("settings.cuentas",cuentasConSaldoContableQuery(user.empresaId,sucursalIds));
@@ -231,7 +232,7 @@ export async function desktopBootstrap(user: SessionUser, sucursalIds: string[],
         .filter((row) => returned.has(`${String(row.entity_type)}:${String(row.entity_id)}`))
         .map((row) => ({ table: String(row.entity_type), id: String(row.entity_id), version: String(row.version) }));
     const tombstones = page.filter((row) => !returned.has(`${String(row.entity_type)}:${String(row.entity_id)}`)).map((row) => ({ table: String(row.entity_type), id: String(row.entity_id), version: String(row.seq) }));
-    return { empresaId: user.empresaId, capabilities:unitSchema.ready?["product_presentations_v1"]:[], delta: Boolean(previous), serverCursor: options ? signDesktopCursor(state, cursorScope) : null, hasMore, tombstones, versions,
+    return { empresaId: user.empresaId, capabilities:["inventory_movements_v1","purchase_form_v1",...(unitSchema.ready?["product_presentations_v1"]:[])], delta: Boolean(previous), serverCursor: options ? signDesktopCursor(state, cursorScope) : null, hasMore, tombstones, versions,
       confirmedOperations: receipts.map((row) => ({ id:String(row.operation_id), result:row.result })),
       empresa_config: empresa && (!previous || changes.empresa_config?.includes(user.empresaId)) ? [empresa] : [], sucursales, cajas, rrhh, settings, compras, compra_detalle, sesiones_caja, caja_movimientos,caja_revisiones, cuentas_financieras, gastos,
       productos, clientes, impuestos, formas_pago, proveedores, ventas, venta_detalle, pagos_venta, movimientos_inventario, inventario_base, inventario_almacenes,transferencias_pendientes,

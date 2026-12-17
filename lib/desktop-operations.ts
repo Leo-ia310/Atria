@@ -1,3 +1,4 @@
+import {applyInventoryAdjustment} from './inventory-adjustment';
 import { CashSessionError } from "./cash-service";
 import {fechaISOEnZona} from "./dates";
 import {productUnitOperationType} from "./product-units";
@@ -63,7 +64,7 @@ async function dispatch(tx: Tx, user: SessionUser, original: DesktopOperation, b
   const branch = text(op.sucursalId) || text(p.sucursalId);
   if (branch && !branches.includes(branch)) throw new DesktopOperationError("Sucursal no autorizada.", "BRANCH_DENIED");
   let almacenId = text(p.almacenId);
-  if (!almacenId && branch && ["venta","compra","movimiento_inventario"].includes(op.entityType)) {
+  if (!almacenId && branch && ["venta","compra","movimiento_inventario","inventory_movement_v1"].includes(op.entityType)) {
     const rows = await tx.execute(sql`select id from almacenes where empresa_id=${user.empresaId}::uuid and sucursal_id=${branch}::uuid and activo=true`);
     if (rows.length === 1) almacenId = String(rows[0].id);
   }
@@ -72,8 +73,8 @@ async function dispatch(tx: Tx, user: SessionUser, original: DesktopOperation, b
     const rows = await tx.execute(sql`select sucursal_id from almacenes where id=${almacenId}::uuid and empresa_id=${user.empresaId}::uuid and activo=true`);
     if (!rows.length || !branches.includes(String(rows[0].sucursal_id)) || branch && branch !== String(rows[0].sucursal_id)) throw new DesktopOperationError("Almacén no autorizado.", "WAREHOUSE_DENIED");
   }
-  if (almacenId && ["venta","compra","movimiento_inventario"].includes(op.entityType)) {
-    const products = op.entityType === "movimiento_inventario" ? [uuid.parse(p.productoId)] : z.array(z.object({productoId:uuid}).passthrough()).parse(p.lines).map((line) => line.productoId);
+  if (almacenId && ["venta","compra","movimiento_inventario","inventory_movement_v1"].includes(op.entityType)) {
+    const products = ["movimiento_inventario","inventory_movement_v1"].includes(op.entityType) ? [uuid.parse(p.productoId)] : z.array(z.object({productoId:uuid}).passthrough()).parse(p.lines).map((line) => line.productoId);
     const effects = currentBusinessContext()?.effects;
     if (effects) effects.stockPairs = products.map((productoId) => ({productoId,almacenId}));
   }
@@ -116,6 +117,7 @@ async function dispatch(tx: Tx, user: SessionUser, original: DesktopOperation, b
       }
       return crearProducto({ ...p, impuestoId, codigoBarras: p.codigoBarras ?? "" });
     }
+    case "inventory_movement_v1": return applyInventoryAdjustment(user,{...p,id:op.entityId,almacenId});
     case "movimiento_inventario": {
       if (p.tipo !== "ajuste_entrada_inicial" || number(p.cantidad) <= 0) break;
       const id = uuid.parse(p.productoId);

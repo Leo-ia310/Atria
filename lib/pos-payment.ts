@@ -5,7 +5,8 @@ import { posMoney } from "./pos-money";
 export const manualPaymentEvidenceSchema = z.object({
   terminalApproved: z.boolean().optional(),
   terminalIndependent: z.boolean().optional(),
-  terminalAuthorization: z.string().trim().min(1).max(120).nullable().optional(),
+  // Older mobile cash forms included an empty terminal field; keep the original wire identity.
+  terminalAuthorization: z.preprocess(value => typeof value === 'string' && value.trim() === '' ? null : value, z.string().trim().min(1).max(120).nullable().optional()),
   paymentSource: z.enum(["cash", "external_terminal_manual", "bank_transfer_pending"]).optional(),
 });
 export type ManualPaymentEvidence = z.infer<typeof manualPaymentEvidenceSchema>;

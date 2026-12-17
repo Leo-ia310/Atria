@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {manualPaymentEvidenceSchema,confirmManualPayment,preparePosPayment} from '../lib/pos-payment.ts';
+const legacy={paymentSource:'cash',terminalApproved:false,terminalIndependent:false,terminalAuthorization:'',referencia:''};
+const original=JSON.stringify(legacy);
+assert.equal(manualPaymentEvidenceSchema.safeParse(legacy).success,true);
+assert.equal(confirmManualPayment('EFE',legacy).paymentStatus,'confirmed');
+assert.equal(JSON.stringify(legacy),original);
+assert.throws(()=>confirmManualPayment('TAR',{...legacy,paymentSource:'external_terminal_manual',terminalApproved:true,terminalIndependent:true}));
+assert.throws(()=>confirmManualPayment('EFE',{...legacy,terminalAuthorization:'FAKE-AUTH'}));
+assert.equal(preparePosPayment('TRA',{...legacy,paymentSource:'bank_transfer_pending',paymentStatus:'pending_verification',referencia:'QA-TRANSFER'}).paymentStatus,'pending_verification');
+console.log(JSON.stringify({legacyCashAccepted:true,wireUnchanged:true,cardWithoutAuthorizationRejected:true,cashWithCardEvidenceRejected:true,pendingTransferNotApproved:true}));
