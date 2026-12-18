@@ -8,10 +8,14 @@ import {
   asientosContables,
   catalogoCuentas,
   configuraciones,
+  empresas,
   periodosContables,
   ventas,
 } from "@/lib/db/schema";
 import { CUENTAS_CLAVE } from "@/lib/paises";
+import {openCurrentPeriod} from '../period-automation';
+import {currentPeriodMonth} from '../period-calendar';
+import {PERIOD_AUTOMATION_KEY,periodAutomationSchema} from '../period-automation-policy';
 
 export class PeriodoCerradoError extends Error {
   constructor(public fecha: string) {
@@ -84,7 +88,7 @@ export async function obtenerPeriodoAbierto(
 ): Promise<string> {
   const anio = fecha.getFullYear();
   const mes = fecha.getMonth() + 1;
-  const [periodo] = await tx
+  let [periodo] = await tx
     .select({ id: periodosContables.id, estado: periodosContables.estado })
     .from(periodosContables)
     .where(
@@ -95,6 +99,19 @@ export async function obtenerPeriodoAbierto(
       ),
     )
     .limit(1);
+
+  if(!periodo){
+    const [company]=await tx.select({zone:empresas.zonaHoraria}).from(empresas).where(eq(empresas.id,empresaId));
+    const zone=company?.zone??'America/Managua',current=currentPeriodMonth(zone);
+    if(current.anio===anio&&current.mes===mes){
+      const [config]=await tx.select({valor:configuraciones.valor}).from(configuraciones).where(and(eq(configuraciones.empresaId,empresaId),eq(configuraciones.clave,PERIOD_AUTOMATION_KEY)));
+      const policy=periodAutomationSchema.safeParse(config?.valor);
+      if(policy.success&&policy.data.abrirAutomaticamente){
+        await openCurrentPeriod(tx,empresaId,zone);
+        [periodo]=await tx.select({id:periodosContables.id,estado:periodosContables.estado}).from(periodosContables).where(and(eq(periodosContables.empresaId,empresaId),eq(periodosContables.anio,anio),eq(periodosContables.mes,mes))).limit(1);
+      }
+    }
+  }
 
   if (!periodo) {
     const fechaStr = fecha.toISOString().slice(0, 10);

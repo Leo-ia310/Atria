@@ -48,7 +48,17 @@ export async function checkMobile({db,s,sql,user,branch,warehouse,product,method
  await run('create');const operations=JSON.parse(await fs.readFile(path.join(root,'operations.json'),'utf8'));
  const auth=device=>{const value=fixture['login_'+device];return {userId:value.user.id,empresaId:value.user.empresaId,deviceId:fixture['device_'+device],sucursalIds:value.sucursales.map(s=>s.id),...value.grant};};
  const send=async device=>{const response=await push(request('/api/sync',{deviceId:fixture['device_'+device],auth:auth(device),operations:operations[device]}));assert.equal(response.status,200);const result=await response.json();assert.deepEqual(result.errors,[]);assert.deepEqual(result.conflicts,[]);assert.equal(result.accepted.length,operations[device].length);return result;};
+ const retrySale=operations.a.find(op=>op.entityType==='venta'),originalWire=JSON.stringify(retrySale);
+ const recoveryState=async()=>[...await db.execute(sql`select (select count(*)::int from ventas where empresa_id=${user.empresaId}::uuid) sales,(select count(*)::int from pagos_venta p join ventas v on v.id=p.venta_id where v.empresa_id=${user.empresaId}::uuid) payments,(select count(*)::int from movimientos_inventario where empresa_id=${user.empresaId}::uuid) movements,(select count(*)::int from facturas where empresa_id=${user.empresaId}::uuid) invoices,(select count(*)::int from asientos_contables where empresa_id=${user.empresaId}::uuid) journals,(select count(*)::int from desktop_operations where empresa_id=${user.empresaId}::uuid) receipts,(select sum(cantidad)::text from existencias where empresa_id=${user.empresaId}::uuid) stock`)];
+ const beforeClosed=await recoveryState();
+ await db.execute(sql`update periodos_contables set estado='cerrado' where empresa_id=${user.empresaId}::uuid`);
+ const blockedResponse=await push(request('/api/sync',{deviceId:device1,auth:auth('a'),operations:[retrySale]}));assert.equal(blockedResponse.status,200);
+ const blocked=await blockedResponse.json();assert.equal(blocked.accepted.length,0);assert.match(JSON.stringify(blocked),/per[ií]odo.*cerrado/i);assert.deepEqual(await recoveryState(),beforeClosed);
+ await db.execute(sql`update periodos_contables set estado='abierto' where empresa_id=${user.empresaId}::uuid`);
+ assert.equal(JSON.stringify(retrySale),originalWire);
  fixture.result_a=await send('a');await send('a');
+ assert.equal((await db.execute(sql`select count(*)::int n from ventas where empresa_id=${user.empresaId}::uuid and id=${retrySale.entityId}::uuid`))[0].n,1);
+ console.log(JSON.stringify({closedPeriodRecoverySameIdentity:true,closedPeriodRollbackAllEffects:true,retryAfterReopenSingleSale:true}));
  const newSession=randomUUID();const {applyDesktopOperation}=await import('../lib/desktop-operations.ts');
  await applyDesktopOperation(user,device1,[branch],{id:randomUUID(),idempotencyKey:randomUUID(),entityType:'sesion_caja',entityId:newSession,operation:'create',empresaId:user.empresaId,sucursalId:branch,usuarioId:user.id,dependsOn:[],payload:{cajaId:cash,fondoInicial:0}});
  fixture.result_b=await send('b');await send('b');

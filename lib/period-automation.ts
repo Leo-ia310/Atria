@@ -10,6 +10,14 @@ export async function getPeriodAutomation(empresaId:string){
   return parsed.success?parsed.data:periodAutomationSchema.parse({});
 }
 
+/** Only creates the current month; conflicts never reopen a closed period. */
+export async function openCurrentPeriod(tx:Pick<Tx,'insert'>,empresaId:string,zone='America/Managua',now=new Date(),userId:string|null=null){
+  const today=fechaISOEnZona(now,zone),[year,month]=today.split('-').map(Number);
+  const inserted=await tx.insert(periodosContables).values({empresaId,anio:year,mes:month,fechaInicio:`${today.slice(0,7)}-01`,fechaFin:new Date(Date.UTC(year,month,0)).toISOString().slice(0,10),estado:'abierto'}).onConflictDoNothing().returning();
+  if(inserted[0])await tx.insert(auditoria).values({empresaId,usuarioId:userId,accion:'periodo.apertura_automatica',tabla:'periodos_contables',registroId:inserted[0].id,datosDespues:inserted[0]});
+  return inserted[0];
+}
+
 export async function periodCloseBlockers(tx:Tx,empresaId:string,end:string,zone="America/Managua"):Promise<string[]>{
   const rows=await tx.execute(sql`select
     exists(select 1 from asientos_contables a where a.empresa_id=${empresaId}::uuid and a.fecha<=${end}::date and (a.estado='borrador' or (a.estado='registrado' and (a.total_debe<>a.total_haber or a.total_debe<>(select coalesce(sum(p.debe),0) from asiento_partidas p where p.asiento_id=a.id) or a.total_haber<>(select coalesce(sum(p.haber),0) from asiento_partidas p where p.asiento_id=a.id) or not exists(select 1 from asiento_partidas p where p.asiento_id=a.id))))) as asientos,
@@ -34,13 +42,11 @@ export async function runPeriodAutomation(now=new Date()){
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`arca-business:${empresaId}`},0))`);
       const [stored]=await tx.select().from(configuraciones).where(and(eq(configuraciones.empresaId,empresaId),eq(configuraciones.clave,PERIOD_AUTOMATION_KEY))).for("update");
       const parsed=periodAutomationSchema.safeParse(stored?.valor);if(!parsed.success)return {empresaId,opened:0,closed:0,blocked:["Configuración inválida."]};
-      const policy=parsed.data,raw=stored.valor as Record<string,unknown>,today=fechaISOEnZona(now,String(tenant.zona_horaria||"America/Managua")),start=`${today.slice(0,7)}-01`;
+      const policy=parsed.data,raw=stored.valor as Record<string,unknown>,today=fechaISOEnZona(now,String(tenant.zona_horaria||"America/Managua"));
       const result={empresaId,opened:0,closed:0,blocked:[] as string[]};
       const audit=async(action:string,id:string,data:unknown)=>{await tx.insert(auditoria).values({empresaId,accion:action,tabla:"periodos_contables",registroId:id,datosDespues:data});};
       if(policy.abrirAutomaticamente){
-        const [year,month]=today.split("-").map(Number),end=new Date(Date.UTC(year,month,0)).toISOString().slice(0,10);
-        const inserted=await tx.insert(periodosContables).values({empresaId,anio:year,mes:month,fechaInicio:start,fechaFin:end,estado:"abierto"}).onConflictDoNothing().returning();
-        if(inserted[0]){result.opened++;await audit("periodo.apertura_automatica",inserted[0].id,{fechaInicio:start,fechaFin:end});}
+        if(await openCurrentPeriod(tx,empresaId,String(tenant.zona_horaria||'America/Managua'),now))result.opened++;
       }
       // Existing historical months are never opted into a new automation retrospectively.
       if(policy.cerrarAutomaticamente&&typeof raw.desdeMes==="string"){

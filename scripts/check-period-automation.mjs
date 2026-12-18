@@ -10,7 +10,7 @@ export async function checkPeriodAutomation({db,s,sql,user,product,branch,wareho
   assert.equal(Number(listed.find(r=>r.productoId===product).existencia),5000);assert.equal(Number(detail[0].existencia),5000);assert.equal(Number(all[0].existencia),5022);
   assert.equal((await inventoryStockQuery(db,randomUUID(),null,product)).length,0);
   const {runPeriodAutomation,periodCloseBlockers}=await import('../lib/period-automation.ts');
-  const {guardarAutomatizacionPeriodos}=await import('../lib/actions/periodos.ts');
+  const {guardarAutomatizacionPeriodos,crearPeriodo,cerrarPeriodo,reabrirPeriodo}=await import('../lib/actions/periodos.ts');
   const {inAuthenticatedUserContext:asUser}=await import('../lib/authenticated-user-context.ts');
   const {procesarCompra}=await import('../lib/actions/compras.ts');
   const supplier=randomUUID();await db.insert(s.proveedores).values({id:supplier,empresaId:user.empresaId,razonSocial:'Proveedor sin impuesto QA',diasCredito:30});
@@ -51,5 +51,38 @@ export async function checkPeriodAutomation({db,s,sql,user,product,branch,wareho
   await db.insert(s.roles).values({id:restrictedRole,empresaId:user.empresaId,nombre:'Sin permisos contables QA'});
   await db.insert(s.usuarios).values({id:restrictedUser,empresaId:user.empresaId,rolId:restrictedRole,nombre:'Restringido',email:`${restrictedUser}@example.invalid`,passwordHash:'fixture-only'});
   const denied=await asUser({...user,id:restrictedUser,rolId:restrictedRole},()=>guardarAutomatizacionPeriodos({cerrarAutomaticamente:true}));assert.equal(denied.ok,false);
+  const manualCompany=randomUUID(),manualRole=randomUUID(),manualUser=randomUUID();
+  await db.insert(s.empresas).values({id:manualCompany,razonSocial:'QA gestion mensual',identificacionFiscal:randomUUID(),pais:'NI',moneda:'NIO',zonaHoraria:'America/Managua'});
+  await db.insert(s.roles).values({id:manualRole,empresaId:manualCompany,nombre:'Administrador'});
+  await db.insert(s.usuarios).values({id:manualUser,empresaId:manualCompany,rolId:manualRole,nombre:'Administrador QA',email:`${manualUser}@example.invalid`,passwordHash:'fixture-only'});
+  const [subscription]=await db.execute(sql`select plan_id from suscripciones where empresa_id=${user.empresaId}::uuid limit 1`);
+  await db.insert(s.suscripciones).values({empresaId:manualCompany,planId:subscription.plan_id,estado:'activa',inicioPeriodo:new Date(),finPeriodo:new Date(Date.now()+86400000)});
+  const actor={...user,id:manualUser,empresaId:manualCompany,rolId:manualRole};
+  const auto={abrirAutomaticamente:true,cerrarAutomaticamente:false};
+  const savedTwice=await Promise.all([asUser(actor,()=>guardarAutomatizacionPeriodos(auto)),asUser(actor,()=>guardarAutomatizacionPeriodos(auto))]);assert.ok(savedTwice.every(r=>r.ok));
+  const [current]=await db.execute(sql`select * from periodos_contables where empresa_id=${manualCompany}::uuid`);assert.equal(current.estado,'abierto');assert.equal(new Date(current.fecha_inicio).toISOString().slice(0,7),day.slice(0,7));
+  assert.equal((await db.execute(sql`select count(*)::int n from periodos_contables where empresa_id=${manualCompany}::uuid`))[0].n,1);
+  assert.equal((await db.execute(sql`select count(*)::int n from auditoria where empresa_id=${manualCompany}::uuid and accion='periodo.apertura_automatica'`))[0].n,1);
+  assert.equal((await asUser(actor,()=>cerrarPeriodo({periodoId:current.id}))).ok,true);
+  assert.equal((await asUser(actor,()=>guardarAutomatizacionPeriodos(auto))).ok,true);
+  assert.equal((await db.execute(sql`select estado from periodos_contables where id=${current.id}::uuid`))[0].estado,'cerrado');
+  const {obtenerPeriodoAbierto}=await import('../lib/contabilidad/helpers.ts');
+  const accountingDate=new Date(day+'T12:00:00Z');
+  await assert.rejects(db.transaction(tx=>obtenerPeriodoAbierto(tx,manualCompany,accountingDate)),/cerrado/);
+  assert.equal((await asUser(actor,()=>reabrirPeriodo({periodoId:current.id}))).ok,true);
+  assert.equal((await asUser(actor,()=>crearPeriodo({anio:current.anio,mes:current.mes}))).ok,false);
+  const past=await asUser(actor,()=>crearPeriodo({anio:2021,mes:2}));assert.equal(past.ok,true);
+  assert.equal((await asUser(actor,()=>cerrarPeriodo({periodoId:past.id}))).ok,true);
+  assert.equal((await asUser(actor,()=>reabrirPeriodo({periodoId:past.id}))).ok,true);
+  assert.equal((await asUser(user,()=>reabrirPeriodo({periodoId:past.id}))).ok,false);
+  assert.equal((await asUser({...user,id:restrictedUser,rolId:restrictedRole},()=>cerrarPeriodo({periodoId:current.id}))).ok,false);
+  const [manualAudit]=await db.execute(sql`select count(*)::int n from auditoria where empresa_id=${manualCompany}::uuid and accion in ('periodo.crear','periodo.cerrar','periodo.reabrir')`);assert.equal(manualAudit.n,5);
+  // Only this newly generated, empty fixture loses its current month to simulate a missed cron.
+  await db.execute(sql`delete from periodos_contables where id=${current.id}::uuid`);
+  const recovered=await db.transaction(tx=>obtenerPeriodoAbierto(tx,manualCompany,accountingDate));
+  assert.equal(await db.transaction(tx=>obtenerPeriodoAbierto(tx,manualCompany,accountingDate)),recovered);
+  await assert.rejects(db.transaction(tx=>obtenerPeriodoAbierto(tx,manualCompany,new Date('2020-01-15T12:00:00Z'))),/inexistente/);
+  assert.equal((await db.execute(sql`select count(*)::int n from periodos_contables where empresa_id=${manualCompany}::uuid and anio=2020`))[0].n,0);
+  console.log(JSON.stringify({saveOpensCurrentMonthImmediately:true,concurrentSaveSingleMonthAndAudit:true,manualPastMonthCreateCloseReopen:true,manualPeriodAudit:true,closedMonthNeverAutoReopens:true,missingCurrentMonthRecoversBeforeCron:true,oldMonthStillRequiresManualOpening:true,manualTenantAndPermissionChecks:true}));
   console.log(JSON.stringify({webReceivableCentPreserved:'passed',webPayableCentPreserved:'passed',webOverpaymentRejected:'passed',purchaseFractionalQuantityRejected:'passed',legacyPendingFractionalPurchasePreserved:'passed',purchaseWithoutTax:'passed',inventoryListDetailSameBranch:'passed',inventoryInactiveWarehouseExcluded:'passed',inventoryTenantIsolation:'passed',periodPolicyPermission:'passed',periodConcurrentOpening:'passed',periodSingleAudit:'passed',periodHistoricalMonthsUnchanged:'passed',periodCloseGrace:'passed',periodDesktopUnknownQueueBlocksClose:'passed'}));
 }
