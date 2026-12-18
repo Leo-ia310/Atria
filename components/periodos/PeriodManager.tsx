@@ -5,7 +5,7 @@ export type ManagedPeriod={id:string;anio:number;mes:number;estado:string;fechaI
 type Result={ok:boolean;error?:string};
 export function PeriodManager({periods,zone,onCreate,onState,canManage=true}:{periods:ManagedPeriod[];zone?:string;onCreate:(value:{anio:number;mes:number})=>Promise<Result>;onState:(id:string,state:'abierto'|'cerrado')=>Promise<Result>;canManage?:boolean}) {
   const current=currentPeriodMonth(zone),active=periods.find(p=>p.anio===current.anio&&p.mes===current.mes);
-  const [year,setYear]=useState(current.anio),[month,setMonth]=useState(current.mes),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(false);
+  const [year,setYear]=useState(String(current.anio)),[month,setMonth]=useState(current.mes),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(false);
   const working=useRef(false);
   async function run(action:()=>Promise<Result>,success:string){
     if(working.current)return;working.current=true;setBusy(true);setMessage('');
@@ -19,7 +19,9 @@ export function PeriodManager({periods,zone,onCreate,onState,canManage=true}:{pe
     if(!window.confirm(closing?`¿Cerrar ${periodLabel(period)}? Verifica antes las colas de todos los equipos. Las ventas pendientes de este mes no podrán sincronizarse hasta reabrirlo.`:`¿Reabrir ${periodLabel(period)}? Se admitirán operaciones con su fecha original; los documentos existentes no se modificarán.`))return;
     void run(()=>onState(period.id,closing?'cerrado':'abierto'),closing?'Período cerrado.':'Período reabierto.');
   }
-  const existing=periods.find(p=>p.anio===year&&p.mes===month);
+  const selectedYear=/^\d{4}$/.test(year)?Number(year):null;
+  const validYear=selectedYear!==null&&selectedYear>=2020&&selectedYear<=2100;
+  const existing=periods.find(p=>p.anio===selectedYear&&p.mes===month);
   const date=(value?:string|null)=>value?value.slice(0,10).split('-').reverse().join('/'):'—';
   return <section className="space-y-4" aria-label="Gestión mensual de períodos">
     <div className="arca-card flex flex-wrap items-center justify-between gap-3 p-4" role="status">
@@ -27,10 +29,10 @@ export function PeriodManager({periods,zone,onCreate,onState,canManage=true}:{pe
       {canManage&&active?.estado==='cerrado'&&<button className="arca-btn arca-btn-primary" disabled={busy} onClick={()=>change(active)}>Reabrir mes actual</button>}
       {canManage&&!active&&<button className="arca-btn arca-btn-primary" disabled={busy} onClick={()=>void run(()=>onCreate(current),'Mes actual abierto.')}>Abrir mes actual</button>}
     </div>
-    {canManage&&<form className="arca-card flex flex-wrap items-end gap-3 p-4" onSubmit={e=>{e.preventDefault();if(existing||year<2020||year>2100)return;void run(()=>onCreate({anio:year,mes:month}),'Período creado y abierto.');}}>
+    {canManage&&<form className="arca-card flex flex-wrap items-end gap-3 p-4" onSubmit={e=>{e.preventDefault();if(existing||!validYear||selectedYear===null)return;void run(()=>onCreate({anio:selectedYear,mes:month}),'Período creado y abierto.');}}>
       <label className="text-label">Mes<select className="arca-input mt-1" value={month} onChange={e=>setMonth(Number(e.target.value))}>{PERIOD_MONTHS.map((name,i)=><option key={name} value={i+1}>{name}</option>)}</select></label>
-      <label className="text-label">Año<input className="arca-input mt-1 w-28" type="number" min={2020} max={2100} step={1} required value={year} onChange={e=>setYear(Number(e.target.value))}/></label>
-      <button className="arca-btn arca-btn-secondary" type="submit" disabled={busy||!!existing}>Crear y abrir período</button>
+      <label className="text-label">Año<input className="arca-input mt-1 w-28" type="number" min={2020} max={2100} step={1} required value={year} onChange={e=>setYear(e.target.value)}/></label>
+      <button className="arca-btn arca-btn-secondary" type="submit" disabled={busy||!!existing||!validYear}>Crear y abrir período</button>
       {existing&&<span className="text-small text-[color:var(--color-text-muted)]">Este mes ya existe: {existing.estado}. {existing.estado==='cerrado'?'Puedes reabrirlo en el listado.':''}</span>}
     </form>}
     {message&&<p role={error?'alert':'status'} className={error?'text-[color:var(--color-error)]':'text-small'}>{message}</p>}
